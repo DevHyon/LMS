@@ -1,0 +1,9 @@
+package kr.or.ddit.service;
+
+import kr.or.ddit.vo.UsersVo;
+
+public interface UsersService {
+	
+	// 토큰 로그인 서비스 추가하기
+	public UsersVo findByUserId(Long userId);
+}

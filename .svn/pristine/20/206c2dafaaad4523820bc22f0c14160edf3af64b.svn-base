@@ -1,0 +1,26 @@
+package kr.or.ddit.service;
+
+import java.util.List;
+import java.util.Map;
+
+import kr.or.ddit.vo.LecVo;
+import kr.or.ddit.vo.ScheduleVo;
+
+public interface LecService {
+	
+	// 전공 시간표 리스트
+	public List<ScheduleVo> majorList();
+
+	// 교양 시간표 리스트
+	public List<ScheduleVo> cultureList();
+
+	// 강의 목록 가져오기
+	public List<LecVo> lectureList(Map<String, Object> param);
+	
+	// 강의 목록(전체)
+	public List<LecVo> lectureListAll();
+
+	// 파일처리 및 강의등록 처리
+	public int lecFile(LecVo lecVo);
+
+}

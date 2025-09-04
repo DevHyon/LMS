@@ -1,0 +1,63 @@
+package kr.or.ddit.controller;
+
+import java.security.Principal;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import kr.or.ddit.service.DeptService;
+import kr.or.ddit.vo.DeptVo;
+import lombok.extern.slf4j.Slf4j;
+
+@RequestMapping("/school")
+@Slf4j
+@Controller
+public class SchoolController {
+	
+	@Autowired
+	private DeptService deptService;
+	
+	@GetMapping("/deptInsert.do")
+	public String deptInsert() {
+		
+		
+		return "dept/deptInsert";
+	}
+	
+	// 학과 등록 검색
+	@ResponseBody
+	@PostMapping("/deptSearch.do")
+	public String deptSearch(@RequestBody String deptCode) {
+		log.info("deptSearch -> deptCode : " + deptCode);
+		
+		int result = deptService.deptSearch(deptCode);
+		
+		return result == 0 ? "success" : "fail";
+	}
+	
+	// 학과 등록
+	@PostMapping("/deptInsertForm.do")
+	public String deptInsertForm(DeptVo deptVo) {
+		log.info("deptInsertForm -> deptVo : " + deptVo);
+		
+		int result = deptService.deptInsertForm(deptVo);
+		
+		return "redirect:/school/deptInsert.do";
+	}
+	
+	// 과목 등록
+	@GetMapping("/subInsert.do")
+	public String subInsert(Authentication authentication, Principal principal) {
+		
+		return "sub/subInsert";
+	}
+
+}

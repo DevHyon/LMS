@@ -1,0 +1,13 @@
+package kr.or.ddit.mapper;
+
+import org.apache.ibatis.annotations.Mapper;
+
+import kr.or.ddit.vo.UsersVo;
+
+@Mapper
+public interface UsersMapper {
+
+	// userId로 사용자 정보를 가져옴(로그인) - select
+	public UsersVo findByUserId(long userId);
+
+}

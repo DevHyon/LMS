@@ -1,0 +1,22 @@
+package kr.or.ddit.mapper;
+
+import org.apache.ibatis.annotations.Mapper;
+
+import kr.or.ddit.vo.UsersVo;
+
+@Mapper
+public interface UsersMapper {
+
+	// userId로 사용자 정보를 가져옴(로그인) - select
+	public UsersVo findByUsername(long userId);
+
+	// 관리자인지 여부 확인(관리자 일경우 등록버튼 활성화)
+	public int isAdmin(Long userId);
+
+	// 학번, 사번을 이용하여 이름 가져오기
+	public String getUserName(Long userId);
+
+	// 교수인지 권한 체크
+	public String roleProfessor(Long userId);
+
+}

@@ -1,0 +1,12 @@
+package kr.or.ddit.service;
+
+import kr.or.ddit.vo.UsersVo;
+
+public interface UsersService {
+	
+	// 토큰 로그인 서비스 추가하기
+	public UsersVo findByUserId(Long userId);
+
+	// 관리자인지 여부 확인(관리자 일경우 등록버튼 활성화)
+	public boolean isAdmin(Long userId);
+}

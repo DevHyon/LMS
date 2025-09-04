@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="kr.or.ddit.mapper.RefreshTokenMapper">
+	<!-- RefreshTokenVO findbyUserId(Long userId); RefreshTokenVO findByRefreshToken(String 
+		refreshToken); int save(RefreshTokenVO refreshTokenVO); -->
+	<select id="findbyUserId" parameterType="long"
+		resultType="kr.or.ddit.vo.RefreshTokenVO">
+		SELECT
+			ID
+			, USER_ID
+			, REFRESH_TOKEN
+		FROM REFRESH_TOKEN
+		WHERE USER_ID = #{userId}
+	</select>
+
+	<!-- refreshToken=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.e.. -->
+	<select id="findByRefreshToken" parameterType="String"
+		resultType="kr.or.ddit.vo.RefreshTokenVO">
+		SELECT 
+			ID
+			, USER_ID
+			, REFRESH_TOKEN
+		FROM REFRESH_TOKEN
+		WHERE REFRESH_TOKEN = #{refreshToken}
+	</select>
+
+</mapper>

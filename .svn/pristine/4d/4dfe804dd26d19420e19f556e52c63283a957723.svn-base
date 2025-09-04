@@ -1,0 +1,225 @@
+<%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
+<%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
+<%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
+
+<!-- /// header 시작 /// -->
+<%@ include file="../include/headerNew.jsp"%>
+<!-- /// header 끝 /// -->
+<style>
+/* ===== 메인 레이아웃과 톤을 맞춘 상세 스타일 ===== */
+.detail-wrap { max-width: 1100px; margin: 36px auto 0 auto; padding: 0 12px; }
+.top-box, .section, .side { background:#fff; border-radius:14px; box-shadow:0 2px 16px #e4eefd2f; }
+.top-box { padding: 22px 24px; margin-bottom: 18px; border:1px solid #e9edf2; }
+.title-row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.page-title { font-size:1.4rem; font-weight:800; color:#243150; }
+.back-btn { border:1px solid #d7deea; background:#f5f7fb; color:#3a4977; border-radius:8px; padding:8px 12px; cursor:pointer; }
+.grid { display:grid; grid-template-columns: 260px 1fr; gap: 18px; }
+
+.side { padding: 18px 16px; height:max-content; border:1px solid #e9edf2; }
+.side-title { font-size:1.05rem; font-weight:700; margin-bottom:8px; color:#2c3e66; }
+.week-list { list-style:none; padding:0; margin:0; }
+.week-item { display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:8px; cursor:pointer; color:#425379; }
+.week-item:hover { background:#f7f9fd; }
+.week-item.active { background:#2363e6; color:#fff; }
+.folder-ic{ width:18px; height:18px; background:#90a7ce; border-radius:4px; position:relative; display:inline-block; }
+.folder-ic:before{ content:""; position:absolute; left:2px; top:-3px; width:10px; height:6px; background:#90a7ce; border-radius:4px 4px 0 0; }
+
+.main { display:flex; flex-direction:column; gap:18px; }
+
+/* 상단 타일 */
+.tile-row { display:grid; grid-template-columns: repeat(4,1fr); gap:14px; }
+.tile { background:#fff; border:1px solid #e9edf2; border-radius:14px; padding:18px 12px; display:flex; flex-direction:column; align-items:center; gap:8px; text-decoration:none; color:inherit; box-shadow:0 1px 8px #e3eefe19; }
+.tile:hover { box-shadow:0 2px 14px #a9bffb30; }
+.doc-ic { width:54px; height:54px; border-radius:12px; background:#8ea8c6; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; }
+
+/* 주차 섹션 */
+.section { border:1px solid #e9edf2; }
+.section-hd { padding:16px 18px; border-bottom:1px solid #e9edf2; display:flex; align-items:center; gap:10px; }
+.section-badge { width:28px; height:28px; border-radius:8px; background:#e8eff9; color:#2f4a72; display:flex; align-items:center; justify-content:center; font-weight:800; }
+.section-title { font-size:1.15rem; font-weight:800; color:#243150; margin:0; }
+.items { padding: 10px 8px 14px 8px; }
+.item { display:flex; gap:12px; padding:12px 12px; border-radius:12px; margin:8px 10px; }
+.item:hover { background:#f7faff; }
+.i-ic { width:34px; height:34px; border-radius:10px; background:#e7eef7; display:flex; align-items:center; justify-content:center; font-size:18px; }
+.i-body { flex:1; }
+.i-title { font-weight:700; color:#2b3966; margin-bottom:4px; }
+.i-desc { color:#6e7c95; font-size:.95rem; }
+.i-meta { display:flex; gap:8px; margin-top:6px; font-size:.86rem; color:#7b8b9f; }
+.chip{ padding:2px 8px; border-radius:999px; background:#eef3fb; border:1px solid #dae6fb; }
+.done{ color:#22a06b; font-weight:700; }
+
+/* 반응형 */
+@media (max-width:1024px){ .grid{ grid-template-columns:1fr } .tile-row{ grid-template-columns:repeat(2,1fr) } }
+@media (max-width:560px){ .tile-row{ grid-template-columns:1fr } }
+</style>
+
+<c:set var="ctx" value="${pageContext.request.contextPath}" />
+
+<div class="detail-wrap">
+
+  <!-- 상단: 제목/뒤로가기 -->
+  <div class="top-box">
+    <div class="title-row">
+      <div class="page-title">
+        ${detail.subName}
+        <span style="font-size:.95rem; font-weight:500; color:#6e7c95; margin-left:6px;">
+          (교수: ${professorName}, 시간표: ${schedule})
+        </span>
+      </div>
+      <a href="${ctx}/student/main">
+      	<button type="button" class="back-btn" onclick="history.back()">← 강좌 홈</button>
+      </a>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- 좌측: 주차 네비 -->
+    <aside class="side">
+      <div class="side-title">주차</div>
+      <ul class="week-list">
+        <!-- 데이터가 있으면 그 주차 사용 -->
+        <c:forEach items="${weeks}" var="w" varStatus="s">
+          <li class="week-item ${s.first ? 'active' : ''}" data-target="week-${w.week}">
+            <span class="folder-ic"></span><span>${w.week} 주차</span>
+          </li>
+        </c:forEach>
+
+        <!-- 데이터 없을 때 1~8주차 데모 -->
+        <c:if test="${empty weeks}">
+          <c:forEach begin="1" end="8" var="wk" varStatus="s">
+            <li class="week-item ${wk==1 ? 'active' : ''}" data-target="week-${wk}">
+              <span class="folder-ic"></span><span>${wk} 주차</span>
+            </li>
+          </c:forEach>
+        </c:if>
+      </ul>
+    </aside>
+
+    <!-- 우측: 본문 -->
+    <section class="main">
+
+      <!-- 상단 타일: 공지/질문/자료실/FAQ -->
+      <div class="tile-row">
+        <a class="tile" href="${pageContext.request.contextPath}/student/myLectureDetail/notice?lecId=${detail.lecId}">
+          <div class="doc-ic">📄</div><div>강의 공지사항</div>
+        </a>
+        <a class="tile" href="${pageContext.request.contextPath}/student/myLectureDetail/qna?lecId=${detail.lecId}">
+          <div class="doc-ic">❓</div><div>질문과 답변</div>
+        </a>
+        <a class="tile" href="${pageContext.request.contextPath}/student/myLectureDetail/materials?lecId=${detail.lecId}">
+          <div class="doc-ic">🗂️</div><div>자료실</div>
+        </a>
+        <a class="tile" href="${pageContext.request.contextPath}/student/myLectureDetail/faq?lecId=${detail.lecId}">
+          <div class="doc-ic">📘</div><div>FAQ</div>
+        </a>
+      </div>
+
+      <!-- ===== 실제 데이터 기반 섹션 ===== -->
+      <c:forEach items="${weeks}" var="w">
+        <div class="section" id="week-${w.week}">
+          <div class="section-hd">
+            <div class="section-badge">${w.week}</div>
+            <h3 class="section-title">${w.week} 주차</h3>
+          </div>
+          <div class="items">
+            <c:forEach items="${w.items}" var="it">
+              <a class="item" href="${it.link}">
+                <div class="i-ic">
+                  <c:choose>
+                    <c:when test="${it.type == 'note'}">📝</c:when>
+                    <c:when test="${it.type == 'quiz'}">✅</c:when>
+                    <c:when test="${it.type == 'video'}">🎬</c:when>
+                    <c:otherwise>📄</c:otherwise>
+                  </c:choose>
+                </div>
+                <div class="i-body">
+                  <div class="i-title">${it.title}</div>
+                  <c:if test="${not empty it.desc}">
+                    <div class="i-desc">${it.desc}</div>
+                  </c:if>
+                  <div class="i-meta">
+                    <c:if test="${not empty it.due}">
+                      <span class="chip">마감:
+                        <fmt:formatDate value="${it.due}" pattern="yyyy-MM-dd HH:mm"/>
+                      </span>
+                    </c:if>
+                    <c:if test="${it.required}"><span class="chip">필수</span></c:if>
+                    <c:if test="${it.done}"><span class="done">제출완료</span></c:if>
+                  </div>
+                </div>
+              </a>
+            </c:forEach>
+          </div>
+        </div>
+      </c:forEach>
+
+      <!-- ===== 데이터가 없을 때: 데모 섹션 (메인 스샷 느낌 그대로) ===== -->
+      <c:if test="${empty weeks}">
+        <!-- 1주차 -->
+        <div class="section" id="week-1">
+          <div class="section-hd">
+            <div class="section-badge">1</div>
+            <h3 class="section-title">1 주차</h3>
+          </div>
+          <div class="items">
+            <a class="item" href="#">
+              <div class="i-ic">📝</div>
+              <div class="i-body">
+                <div class="i-title">실습노트</div>
+              </div>
+            </a>
+            <a class="item" href="#">
+              <div class="i-ic">✅</div>
+              <div class="i-body">
+                <div class="i-title">추가퀴즈</div>
+                <div class="i-desc">LMS 퀴즈 09~14 성적의 총합이 20점 미만인 경우, 본 퀴즈를 수행 및 제출하시기 바랍니다.</div>
+                <div class="i-meta"><span class="chip">마감: 2025-10-14 23:59</span></div>
+              </div>
+            </a>
+          </div>
+        </div>
+
+        <!-- 2주차 -->
+        <div class="section" id="week-2">
+          <div class="section-hd">
+            <div class="section-badge">2</div>
+            <h3 class="section-title">2 주차</h3>
+          </div>
+          <div class="items">
+            <a class="item" href="#">
+              <div class="i-ic">🎬</div>
+              <div class="i-body">
+                <div class="i-title">동영상강의①</div>
+                <div class="i-meta"><span class="chip">수강시간 45분</span></div>
+              </div>
+            </a>
+            <a class="item" href="#">
+              <div class="i-ic">✅</div>
+              <div class="i-body">
+                <div class="i-title">퀴즈02</div>
+                <div class="i-desc">본 퀴즈 성적은 중간고사 성적에 반영합니다. 정해진 기간 내 수행 및 제출 바랍니다.</div>
+                <div class="i-meta"><span class="chip">마감: 2025-10-21 23:59</span></div>
+              </div>
+            </a>
+          </div>
+        </div>
+      </c:if>
+
+    </section>
+  </div>
+</div>
+
+<script>
+// 좌측 주차 클릭 시 해당 섹션 스크롤 + 활성상태 표시
+document.querySelectorAll('.week-item').forEach(function(li){
+  li.addEventListener('click', function(){
+    document.querySelectorAll('.week-item').forEach(x=>x.classList.remove('active'));
+    li.classList.add('active');
+    const id = li.getAttribute('data-target');
+    const target = document.getElementById(id);
+    if(target){
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 12, behavior: 'smooth' });
+    }
+  });
+});
+</script>

@@ -1,0 +1,13 @@
+package kr.or.ddit.service;
+
+import kr.or.ddit.vo.SubVo;
+
+public interface SubService {
+
+	// 과목코드 중복 검색
+	public int subCodeSearch(String subCode);
+
+	// 과목 등록
+	public int subInsertForm(SubVo subVo);
+
+}

@@ -1,0 +1,450 @@
+package kr.or.ddit.util;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
+import org.springframework.web.servlet.ModelAndView;
+
+import kr.or.ddit.mapper.FileMapper;
+import kr.or.ddit.vo.FileDetailVo;
+import kr.or.ddit.vo.FileGroupVo;
+import lombok.extern.slf4j.Slf4j;
+
+//자바빈으로 미리 등록
+@Slf4j
+@Controller
+public class UploadController {
+
+	@Autowired
+	FileMapper fileMapper;
+
+	// 업로드 경로 C:\\upload
+	@Autowired
+	BeanController beanController;
+
+	// 파일업로드
+	public long multiImageUpload(MultipartFile[] multipartFiles) {
+		long fileGroupNo = 0L;
+
+		String pictureUrl = "";// 웹 경로
+		int seq = 1; // FILE_DETAIL 테이블의 FILE_SN 컬럼의 값으로 사용될 예정
+		int result = 0;
+
+		// 1. FILE_GROUP 테이블에 insert(1회 실행)
+		FileGroupVo fileGroupVo = new FileGroupVo();
+
+		result += this.fileMapper.insertFileGroup(fileGroupVo);
+
+		log.info("multiImageUpload -> insertFileGroup insert 성공여부 result : " + result);
+
+		// selectKey 태그에 의해 fileGropuNo가 채워짐
+		fileGroupNo = fileGroupVo.getFileGroupNo();
+
+		// MultipartFile[] multipartFiles
+		for (MultipartFile multipartFile : multipartFiles) {
+
+			log.info("이미지 파일 명 : " + multipartFile.getOriginalFilename());
+			log.info("이미지 크기 : " + multipartFile.getSize());
+
+			// MIME(Multipurpose Internet Mail Extensions) : 문서, 파일 또는 바이트 집합의 성격과 형식. 표준화
+			// .jpg / .jpeg의 MIME 타입 : image/jpeg
+			log.info("MIME 타입 : " + multipartFile.getContentType());
+
+			// 서버측 업로드 대상 폴더 "C:\\upload"
+			log.info("uploadFolder : " + this.beanController.getUploadFolder());
+
+			// 연월일 폴더 생성 설계
+			// C:\\upload \\ 2025\\06\\19
+			File uploadPath = new File(this.beanController.getUploadFolder(), getFolder());
+			// 연월일 폴더 생성 실행
+			if (uploadPath.exists() == false) {
+				uploadPath.mkdirs();
+			}
+
+			// 파일명
+			String uploadFileName = multipartFile.getOriginalFilename();
+
+			// 같은 날 같은 이미지 업로드 시 파일 중복 방지 시작----------------
+			// java.util.UUID => 랜덤값 생성
+			UUID uuid = UUID.randomUUID();
+
+			// 원래의 파일 이름과 구분하기 위해 _를 붙임(sdafjasdlfksadj_개똥이.jpg)
+			uploadFileName = uuid.toString() + "_" + uploadFileName;
+			// 같은 날 같은 이미지 업로드 시 파일 중복 방지 끝----------------
+
+			log.info("saveFile : " + uploadPath + "\\" + uploadFileName);
+
+			// 파일업로드 설계
+			// , : \\ (파일 세퍼레이터)
+			// uploadFolder : C:\\upload\\2025\\06\\19 + \\ + asdfljk_개똥이.jpg
+			File saveFile = new File(uploadPath, uploadFileName);
+
+			try {
+				// 2.파일 복사 실행(설계대로)
+				// 스프링파일객체.transferTo(설계)
+				multipartFile.transferTo(saveFile);
+			} catch (IllegalStateException | IOException e) {
+				log.error(e.getMessage());
+			}
+
+			// 웹경로
+			// getFolder() : 2025\\06\\19
+			pictureUrl = "/" + getFolder().replace("\\", "/") + "/" + uploadFileName;
+
+			// 2. FILE_DETAIL 테이블에 insert(첨부파일의 개수만큼 실행)
+			FileDetailVo fileDetailVo = new FileDetailVo();
+			
+			fileDetailVo.setFileGroupNo(fileGroupVo.getFileGroupNo());
+			fileDetailVo.setFileId(seq++);// 1 후 2로 증가
+			fileDetailVo.setFileOriginalName(multipartFile.getOriginalFilename());
+			fileDetailVo.setFileSaveName(uploadFileName);// UUID + "_" + 파일명
+			fileDetailVo.setFileSaveLocation(pictureUrl);// /2025/06/19/asdflf_개똥이.jpg
+			fileDetailVo.setFileSize(multipartFile.getSize());
+
+			fileDetailVo.setFileExt(multipartFile.getOriginalFilename()
+					.substring(multipartFile.getOriginalFilename().lastIndexOf(".") + 1));// jpg(확장자)
+			fileDetailVo.setFileMime(multipartFile.getContentType());// MIME 타입
+//				 fileDetailVo.setFileFancysize(null);//bytes->MB
+			fileDetailVo.setFileSaveDate(null);// sysdate로 처리
+			fileDetailVo.setFileDowncount(0);
+
+			log.info("multiImageUpload -> fileDetailVO : " + fileDetailVo);
+			// FILE_DETAIL 테이블에 insert
+			result += this.fileMapper.insertFileDetail(fileDetailVo);
+		} // end for
+			// 끝 ///
+		return fileGroupNo;
+	}
+	
+	// FileGroupNo 가 없을때(update할 때)
+	public long multiImageUploadUpdate1(MultipartFile[] multipartFiles) {
+		long fileGroupNo = 0L;
+
+		String pictureUrl = "";// 웹 경로
+		int result = 0;
+		
+		// 1. FILE_GROUP 테이블에 insert(1회 실행)
+		FileGroupVo fileGroupVo = new FileGroupVo();
+
+		result += this.fileMapper.insertFileGroup(fileGroupVo);
+
+		log.info("multiImageUpload -> insertFileGroup insert 성공여부 result : " + result);
+
+		// selectKey 태그에 의해 fileGropuNo가 채워짐
+		fileGroupNo = fileGroupVo.getFileGroupNo();
+
+		// MultipartFile[] multipartFiles
+		for (MultipartFile multipartFile : multipartFiles) {
+
+			log.info("이미지 파일 명 : " + multipartFile.getOriginalFilename());
+			log.info("이미지 크기 : " + multipartFile.getSize());
+
+			// MIME(Multipurpose Internet Mail Extensions) : 문서, 파일 또는 바이트 집합의 성격과 형식. 표준화
+			// .jpg / .jpeg의 MIME 타입 : image/jpeg
+			log.info("MIME 타입 : " + multipartFile.getContentType());
+
+			// 서버측 업로드 대상 폴더 "C:\\upload"
+			log.info("uploadFolder : " + this.beanController.getUploadFolder());
+
+			// 연월일 폴더 생성 설계
+			// C:\\upload \\ 2025\\06\\19
+			File uploadPath = new File(this.beanController.getUploadFolder(), getFolder());
+			// 연월일 폴더 생성 실행
+			if (uploadPath.exists() == false) {
+				uploadPath.mkdirs();
+			}
+
+			// 파일명
+			String uploadFileName = multipartFile.getOriginalFilename();
+
+			// 같은 날 같은 이미지 업로드 시 파일 중복 방지 시작----------------
+			// java.util.UUID => 랜덤값 생성
+			UUID uuid = UUID.randomUUID();
+
+			// 원래의 파일 이름과 구분하기 위해 _를 붙임(sdafjasdlfksadj_개똥이.jpg)
+			uploadFileName = uuid.toString() + "_" + uploadFileName;
+			// 같은 날 같은 이미지 업로드 시 파일 중복 방지 끝----------------
+
+			log.info("saveFile : " + uploadPath + "\\" + uploadFileName);
+
+			// 파일업로드 설계
+			// , : \\ (파일 세퍼레이터)
+			// uploadFolder : C:\\upload\\2025\\06\\19 + \\ + asdfljk_개똥이.jpg
+			File saveFile = new File(uploadPath, uploadFileName);
+
+			try {
+				// 2.파일 복사 실행(설계대로)
+				// 스프링파일객체.transferTo(설계)
+				multipartFile.transferTo(saveFile);
+			} catch (IllegalStateException | IOException e) {
+				log.error(e.getMessage());
+			}
+
+			// 웹경로
+			// getFolder() : 2025\\06\\19
+			// getFolder().replace("\\", "/") : 2025/06/19
+			// /2025/06/19/sdaflkfdsaj_개똥이.jpg
+			pictureUrl = "/" + getFolder().replace("\\", "/") + "/" + uploadFileName;
+
+			// 2. FILE_DETAIL 테이블에 insert(첨부파일의 개수만큼 실행)
+			FileDetailVo fileDetailVo = new FileDetailVo();
+			fileDetailVo.setFileGroupNo(fileGroupVo.getFileGroupNo());
+//			fileDetailVo.setFileId(seq++);// 1 후 2로 증가
+			fileDetailVo.setFileOriginalName(multipartFile.getOriginalFilename());
+			fileDetailVo.setFileSaveName(uploadFileName);// UUID + "_" + 파일명
+			fileDetailVo.setFileSaveLocation(pictureUrl);// /2025/06/19/asdflf_개똥이.jpg
+			fileDetailVo.setFileSize(multipartFile.getSize());
+
+			fileDetailVo.setFileExt(multipartFile.getOriginalFilename()
+					.substring(multipartFile.getOriginalFilename().lastIndexOf(".") + 1));// jpg(확장자)
+			fileDetailVo.setFileMime(multipartFile.getContentType());// MIME 타입
+//				 fileDetailVo.setFileFancysize(null);//bytes->MB
+			fileDetailVo.setFileSaveDate(null);// sysdate로 처리
+			fileDetailVo.setFileDowncount(0);
+
+			log.info("multiImageUpload->fileDetailVO : " + fileDetailVo);
+			// FILE_DETAIL 테이블에 insert
+			result += this.fileMapper.insertFileDetail(fileDetailVo);
+		} // end for
+			// 끝 ///
+		return fileGroupNo;
+	}
+	
+	// FileGroupNo가 있을때(update할 때)
+	public long multiImageUploadUpdate2(MultipartFile[] multipartFiles, Long checkFileGroupNo) {
+		long fileGroupNo = 0L;
+
+		String pictureUrl = "";// 웹 경로
+		int result = 0;
+
+		fileGroupNo = checkFileGroupNo;
+
+		// MultipartFile[] multipartFiles
+		for (MultipartFile multipartFile : multipartFiles) {
+
+			log.info("이미지 파일 명 : " + multipartFile.getOriginalFilename());
+			log.info("이미지 크기 : " + multipartFile.getSize());
+
+			log.info("MIME 타입 : " + multipartFile.getContentType());
+
+			// 서버측 업로드 대상 폴더 "C:\\upload"
+			log.info("uploadFolder : " + this.beanController.getUploadFolder());
+
+			File uploadPath = new File(this.beanController.getUploadFolder(), getFolder());
+			// 연월일 폴더 생성 실행
+			if (uploadPath.exists() == false) {
+				uploadPath.mkdirs();
+			}
+
+			// 파일명
+			String uploadFileName = multipartFile.getOriginalFilename();
+
+			// 같은 날 같은 이미지 업로드 시 파일 중복 방지 시작----------------
+			// java.util.UUID => 랜덤값 생성
+			UUID uuid = UUID.randomUUID();
+
+			// 원래의 파일 이름과 구분하기 위해 _를 붙임(sdafjasdlfksadj_개똥이.jpg)
+			uploadFileName = uuid.toString() + "_" + uploadFileName;
+			// 같은 날 같은 이미지 업로드 시 파일 중복 방지 끝----------------
+
+			log.info("saveFile : " + uploadPath + "\\" + uploadFileName);
+
+			// 파일업로드 설계
+			// , : \\ (파일 세퍼레이터)
+			// uploadFolder : C:\\upload\\2025\\06\\19 + \\ + asdfljk_개똥이.jpg
+			File saveFile = new File(uploadPath, uploadFileName);
+
+			try {
+				// 2.파일 복사 실행(설계대로)
+				// 스프링파일객체.transferTo(설계)
+				multipartFile.transferTo(saveFile);
+			} catch (IllegalStateException | IOException e) {
+				log.error(e.getMessage());
+			}
+
+			// 웹경로
+			// getFolder() : 2025\\06\\19
+			pictureUrl = "/" + getFolder().replace("\\", "/") + "/" + uploadFileName;
+
+			// 2. FILE_DETAIL 테이블에 insert(첨부파일의 개수만큼 실행)
+			FileDetailVo fileDetailVo = new FileDetailVo();
+			
+			fileDetailVo.setFileGroupNo(fileGroupNo);
+//			fileDetailVo.setFileId(seq++);// 1 후 2로 증가
+			fileDetailVo.setFileOriginalName(multipartFile.getOriginalFilename());
+			fileDetailVo.setFileSaveName(uploadFileName);// UUID + "_" + 파일명
+			fileDetailVo.setFileSaveLocation(pictureUrl);// /2025/06/19/asdflf_개똥이.jpg
+			fileDetailVo.setFileSize(multipartFile.getSize());
+
+			fileDetailVo.setFileExt(multipartFile.getOriginalFilename()
+					.substring(multipartFile.getOriginalFilename().lastIndexOf(".") + 1));// jpg(확장자)
+			fileDetailVo.setFileMime(multipartFile.getContentType());// MIME 타입
+//				 fileDetailVo.setFileFancysize(null);//bytes->MB
+			fileDetailVo.setFileSaveDate(null);// sysdate로 처리
+			fileDetailVo.setFileDowncount(0);
+
+			log.info("multiImageUpload->fileDetailVO : " + fileDetailVo);
+			// FILE_DETAIL 테이블에 insert
+			result += this.fileMapper.insertFileDetail(fileDetailVo);
+		} // end for
+			// 끝 ///
+		return fileGroupNo;
+	}
+
+
+	// 요청URI :
+	// /download?fileName=2022/07/25/cd862ebd-10a2-4220-bbbb-5bbf8ffdadd7_phone01.jpg
+	// Resource : 다운로드 받을 파일(자원)
+	// 응답본문에 직접 데이터를 쓰겠다
+	@ResponseBody
+	@GetMapping("/download1")
+	public ResponseEntity<Resource> download(@RequestParam String fileName) {
+		log.info("download->fileName : " + fileName);
+
+		// Resource : 다운로드 받을 파일(자원)
+		// 파일 시스템에서 파일을 읽어와 Resource 객체로 생성
+		// 서버에 파일이 저장된 실제 경로 + 다운로드할 파일 명
+		Resource resource = new FileSystemResource("C:\\upload\\" + fileName);
+		// Resource 객체에서 파일 명을 가져옴
+		String resourceName = resource.getFilename();
+		// HTTP 헤더를 설정하기 위한 객체 생성(인코딩 정보, 파일명 정보)
+		HttpHeaders headers = new HttpHeaders();
+		try {
+			// Content-Disposition : 헤더명. 이 헤더명을 추가해주면 파일 다운로드임을 알린 효과
+			// UTF-8 : 파일 이름을 바이트화 한 후에
+			// ISO-8859-1 : 인코딩하여 한글 파일명이 깨지는 것을 방지함
+			headers.add("Content-Disposition",
+					"attachment;filename=" + new String(resourceName.getBytes("UTF-8"), "ISO-8859-1"));
+		} catch (UnsupportedEncodingException e) {// 인코딩 예외 발생 시 처리
+			log.info(e.getMessage());// 예외 메시지를 콘솔에 출력
+		}
+		// 파일 객체 헤더정보 Http상태코드(OK : 200,성공)
+		return new ResponseEntity<Resource>(resource, headers, HttpStatus.OK);
+	}
+
+	// /image/upload
+	// CKEditor 이미지 업로드
+	// {ckfinder:{uploadUrl:"/image/upload"}
+	// HttpServletRequest request : 파일업로드가 없을 때
+	// MultipartHttpServletRequest : 파일업로드가 있을 때
+	@ResponseBody
+	@PostMapping("/image/upload")
+	public Map<String, Object> image(MultipartHttpServletRequest request) throws Exception {
+		// ckeditor는 이미지 업로드 후 이미지 표시하기 위해 uploaded 와 url을 json 형식으로 받아야 함
+		// modelandview를 사용하여 json 형식으로 보내기위해 모델앤뷰 생성자 매개변수로 jsonView 라고 써줌
+		// jsonView 라고 쓴다고 무조건 json 형식으로 가는건 아니고 @Configuration 어노테이션을 단
+		// WebConfig 파일에 MappingJackson2JsonView 객체를 리턴하는 jsonView 매서드를 만들어서 bean으로 등록해야
+		// 함
+		ModelAndView mav = new ModelAndView("jsonView");
+
+		// ckeditor 에서 파일을 보낼 때 upload : [파일] 형식으로 해서 넘어오기 때문에 upload라는 키의 밸류를 받아서
+		// request{upload=파일객체}
+		// uploadFile에 저장함
+		MultipartFile uploadFile = request.getFile("upload");
+		log.info("image->uploadFile : " + uploadFile);
+
+		// 파일의 오리지널 네임(개똥이.jpg)
+		String originalFileName = uploadFile.getOriginalFilename();
+		log.info("image->originalFileName : " + originalFileName);
+
+		// 파일의 확장자(.jpg)
+		String ext = originalFileName.substring(originalFileName.lastIndexOf("."));// .jpg
+		log.info("image->ext : " + ext);
+
+		// 서버에 저장될 때 중복된 파일 이름인 경우를 방지하기 위해 UUID에 확장자를 붙여 새로운 파일 이름을 생성
+		// fasdflkdsaf.jpg
+		String newFileName = UUID.randomUUID().toString() + ext;
+
+		// 이미지를 현재 경로와 연관된 파일에 저장하기 위해 현재 경로를 알아냄
+		// http://localhost/product/addProduct
+		// String realPath = request.getServletContext().getRealPath("/");
+		String url = request.getRequestURL().toString();
+		// 012345678901234567..
+		// url : http://localhost/image/upload
+		// 1234567890123456...
+		log.info("image->url : " + url);
+		url = url.substring(0, url.indexOf("/", 7));// 0~16
+		// url : http://localhost
+		log.info("image->url(후) : " + url);
+		// http://localhost
+		// http://localhost:8090
+
+		// 현재경로/upload/파일명이 저장 경로
+		// C:\\upload \\ asdflkjas.jpg
+		String savePath = this.beanController.getUploadFolder() + "\\" + newFileName;// 실제 경로
+		log.info("image->savePath : " + savePath);
+		// 브라우저에서 이미지 불러올 때 절대 경로로 불러오면 보안의 위험 있어 상대경로를 쓰거나
+		// 이미지 불러오는 jsp 또는 클래스 파일을 만들어
+		// 가져오는 식으로 우회해야 함
+		// 때문에 savePath와 별개로 상대 경로인 uploadPath 만들어줌
+		// FileConfig -> addResourceHandlers에서 설정한대로
+		String uploadPath = "/upload/" + newFileName;// 웹 경로
+		log.info("image->uploadPath : " + uploadPath);
+
+		// 저장 경로로 파일 객체 생성(설계)
+		// C:\\upload\\asdflkjas.jpg
+		File file = new File(savePath);
+
+		// 파일 업로드
+		// 스프링파일객체.transferTo(설계)
+		uploadFile.transferTo(file);
+
+		// 파일 업로드 완료 후 base64이미지 처리(x) -> DB가 무거워짐
+
+		// uploaded, url 값을 modelandview를 통해 보냄
+		// mav.addObject("uploaded", true); // 업로드 완료
+		// mav.addObject("url", uploadPath); // 업로드 파일의 경로
+
+		// DB에 이미지 자체가 저장되므로 DB 용량을 많이 차지하게 됨
+		// map.put("url", "data:"+uploadFile.getContentType()+";base64,"+base64Img);
+
+		// url + uploadPath : http://localhost + /upload/asdfasdlk.jpg
+		// DB에 경로가 저장되므로 DB가 가벼워짐(추천!)*******
+		Map<String, Object> map = new HashMap<String, Object>();
+		map.put("uploaded", true);
+		map.put("url", url + uploadPath);
+
+		// 1) <img src="/resources/upload/개동이.jpg">
+		// map.put("url", url + uploadPath);
+		// 2) <img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABoHC...생략...">
+
+		// map : {uploaded=true,
+		// url=http://localhost/upload/b8baefc3-34c0-44c8-af3b-4a9464a61e7c.jpg}
+		log.info("image->map : " + map);
+
+		return map;
+	}// end image 메소드
+
+	// 년/월/일 폴더 생성
+	public String getFolder() {
+		// 2025-06-18 형식(format) 지정
+		// 간단한 날짜 형식
+		SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
+
+		// 날짜 객체 생성(java.util패키지)
+		Date date = new Date();
+		String str = sdf.format(date);
+		// 2025-06-18 -> 윈도 경로
+		return str.replace("-", File.separator);
+	}
+
+}

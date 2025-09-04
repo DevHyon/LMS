@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="kr.or.ddit.mapper.SubMapper">
+
+	<resultMap id="subVoMap" type="subVo">
+	    <id property="subCode" column="SUB_CODE"/>
+	    <result property="deptCode" column="DEPT_CODE"/>
+	    <result property="deptName" column="DEPT_NAME"/>
+	    <result property="subName" column="SUB_NAME"/>
+	    <result property="subCredit" column="SUB_CREDIT"/>
+	    <result property="subType" column="SUB_TYPE"/>
+	    <result property="subDescription" column="SUB_DESCRIPTION"/>
+	    <result property="semesterOffered" column="SEMESTER_OFFERED"/>
+	    <result property="subjectsCreatedAt" column="SUBJECTS_CREATED_AT"/>
+	    <result property="subjectsUpdatedAt" column="SUBJECTS_UPDATED_AT"/>
+	    <result property="subRegistrant" column="SUB_REGISTRANT"/>
+	    <result property="subStatus" column="SUB_STATUS"/>
+	</resultMap>
+
+	<!-- 과목 전체 리스트 -->
+	<select id="list" parameterType="subVo" resultMap="subVoMap">
+	    SELECT
+	        S.SUB_CODE
+	        , S.DEPT_CODE
+	        , D.DEPT_NAME
+	        , S.SUB_NAME
+	        , S.SUB_CREDIT
+	        , S.SUB_TYPE
+	        , S.SUB_DESCRIPTION
+	        , S.SEMESTER_OFFERED
+	        , S.SUBJECTS_CREATED_AT
+	        , S.SUBJECTS_UPDATED_AT
+	        , S.SUB_REGISTRANT
+	        , S.SUB_STATUS
+	    FROM SUBJECTS S
+	    JOIN DEPARTMENT D ON S.DEPT_CODE = D.DEPT_CODE
+	    <where>
+	        <if test="deptCode != null and deptCode != ''">
+	            AND S.DEPT_CODE = #{deptCode}
+	        </if>
+	        <if test="subType != null and subType != ''">
+	            AND S.SUB_TYPE = #{subType}
+	        </if>
+	        <if test="subName != null and subName != ''">
+	            AND S.SUB_NAME LIKE '%' || #{subName} || '%'
+	        </if>
+    	</where>
+	</select>
+
+	
+	<!-- 과목코드 중복 검색 -->
+	<select id="subCodeSearch" parameterType="String" resultType="int">
+		SELECT
+		    COUNT(SUB_CODE)
+		FROM SUBJECTS
+		WHERE SUB_CODE = #{subCode}
+	</select>
+	
+	<!-- 과목 등록 -->
+	<insert id="subInsertForm" parameterType="subVo">
+		INSERT INTO SUBJECTS
+			(SUB_CODE, DEPT_CODE, SUB_NAME, SUB_CREDIT, SUB_TYPE, SUB_DESCRIPTION, SEMESTER_OFFERED, 
+			SUBJECTS_CREATED_AT, SUB_REGISTRANT, SUB_STATUS)
+		VALUES
+			(#{subCode}, #{deptCode}, #{subName}, #{subCredit}, #{subType}, #{subDescription}, #{semesterOffered},
+			SYSDATE, #{subRegistrant}, #{subStatus})
+	</insert>
+	
+	
+	
+	
+	
+	
+	
+</mapper>

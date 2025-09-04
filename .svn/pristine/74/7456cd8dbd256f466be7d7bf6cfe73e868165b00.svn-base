@@ -1,0 +1,41 @@
+package kr.or.ddit.service.impl;
+
+import java.util.List;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import kr.or.ddit.mapper.LecMapper;
+import kr.or.ddit.service.LecService;
+import kr.or.ddit.vo.LecVo;
+import kr.or.ddit.vo.ScheduleVo;
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
+@Service
+public class LecServiceImpl implements LecService {
+	
+	@Autowired
+	private LecMapper lecMapper;
+
+	@Override
+	public List<ScheduleVo> majorList() {
+		return lecMapper.majorList();
+	}
+
+	@Override
+	public List<ScheduleVo> cultureList() {
+		return lecMapper.cultureList();
+	}
+
+	@Override
+	public int lectureInsert(LecVo lecVo) {
+		return lecMapper.lectureInsert(lecVo);
+	}
+
+	@Override
+	public List<LecVo> lectureList(long userId) {
+		return lecMapper.lectureList(userId);
+	}
+
+}

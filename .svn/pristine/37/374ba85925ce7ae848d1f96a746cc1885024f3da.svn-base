@@ -1,0 +1,16 @@
+package kr.or.ddit.mapper;
+
+import org.apache.ibatis.annotations.Mapper;
+
+import kr.or.ddit.vo.DeptVo;
+
+@Mapper
+public interface DeptMapper {
+	
+	// 학과 중복 검색
+	public int deptSearch(String deptCode);
+
+	// 학과 등록
+	public int deptInsertForm(DeptVo deptVo);
+
+}

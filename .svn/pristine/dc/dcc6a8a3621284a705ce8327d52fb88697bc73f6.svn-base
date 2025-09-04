@@ -1,0 +1,93 @@
+package kr.or.ddit.service.impl;
+
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import kr.or.ddit.mapper.LecMapper;
+import kr.or.ddit.service.LecService;
+import kr.or.ddit.util.UploadController;
+import kr.or.ddit.vo.LecVo;
+import kr.or.ddit.vo.ScheduleVo;
+import kr.or.ddit.vo.SyllabusVo;
+import kr.or.ddit.vo.VolVo;
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
+@Service
+public class LecServiceImpl implements LecService {
+	
+	private final UploadController uploadController;
+	
+	@Autowired
+	private LecMapper lecMapper;
+	
+	LecServiceImpl(UploadController uploadController) {
+		this.uploadController = uploadController;
+	}
+
+	@Override
+	public List<ScheduleVo> majorList() {
+		return lecMapper.majorList();
+	}
+
+	@Override
+	public List<ScheduleVo> cultureList() {
+		return lecMapper.cultureList();
+	}
+
+	@Override
+	public List<LecVo> lectureList(Map<String, Object> param) {
+		return lecMapper.lectureList(param);
+	}
+
+	@Override
+	public List<LecVo> lectureListAll() {
+		return lecMapper.lectureListAll();
+	}
+
+	@Override
+	public int lecFile(LecVo lecVo) {
+		MultipartFile[] multipartFiles = lecVo.getUploadFiles();
+		log.info("volFile -> multipartFiles : " + multipartFiles);
+		
+		// 첨부파일 없을때는 fileGroupNo 생성안하게 처리
+		if(multipartFiles != null && multipartFiles.length > 0) {
+			boolean hasRealFile = false;
+			
+			for(MultipartFile mf : multipartFiles) {
+				if(mf != null && !mf.isEmpty()) {
+					hasRealFile = true;
+					break;
+				}
+			}
+			
+			if(hasRealFile) {
+				// fileGroupNo insert 및 파일상세테이블에 파일 insert
+				long fileGroupNo = this.uploadController.multiImageUpload(multipartFiles);
+				log.info("volFile -> fileGroupNo : " + fileGroupNo);
+				
+				// fileGroupNo 세팅
+				SyllabusVo syllabusVo = new SyllabusVo();
+				syllabusVo.setFileGroupNo(fileGroupNo);
+				syllabusVo.setLecId(lecVo.getLecId());
+				
+				log.info("volFile -> syllabusVo(fileGroupNo 세팅 후) : " + syllabusVo);
+				
+				// 강의등록 전에 강의계획서 등록
+				int result = this.lecMapper.syllabusInsert(syllabusVo);
+				log.info("volFile -> syllabusInsert -> result : " + result);
+			}
+		}
+		
+		// 강의 등록 insert
+		int result = this.lecMapper.lectureInsert(lecVo);
+		log.info("volFile -> result : " + result);
+		
+		return result;
+	}
+
+}

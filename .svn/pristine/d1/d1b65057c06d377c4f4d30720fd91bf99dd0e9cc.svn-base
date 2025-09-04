@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="kr.or.ddit.mapper.UsersMapper">
+	
+	<!-- userId로 사용자 정보 찾기 -->
+	<select id="findByUsername" parameterType="long" resultType="usersVo">
+		SELECT
+			USER_ID
+			, DEPT_CODE
+			, USER_NAME
+			, USER_PASSWORD
+			, USER_EMAIL
+			, USER_ROLE
+			, USER_PHONE
+			, USER_BIRTH
+			, USER_GENDER
+			, USER_GRADE
+			, USER_CLASS
+			, USER_PROFILE_IMG
+			, USER_CREATED_AT
+			, USER_UPDATED_AT
+			, USER_REGISTRANT
+			, USER_START_DATE
+			, USER_LAST_DATE
+			, USER_LAST_LOGIN_AT
+			, DEL_YN
+		FROM USER_MNG
+		WHERE USER_ID = #{userId}
+	</select>
+	
+	<!-- 관리자인지 여부 확인(관리자 일경우 등록버튼 활성화) -->
+	<select id="isAdmin" parameterType="Long" resultType="int">
+		SELECT CASE 
+		         WHEN COUNT(*) > 0 THEN 1 
+		         ELSE 0 
+		       END
+		FROM USER_MNG
+		WHERE USER_ID = #{userId}
+		AND USER_ROLE = 'ROLE_ADMIN'
+	</select>
+	
+	<!-- 학번, 사번을 이용하여 사용자 이름 가져오기 -->
+	<select id="getUserName" parameterType="long" resultType="String">
+		SELECT
+			USER_NAME
+		FROM USER_MNG
+		WHERE USER_ID = #{userId}
+	</select>
+	
+	<!-- 교수인지 권한 체크 -->
+	<select id="roleProfessor" parameterType="long" resultType="String">
+		SELECT
+			USER_ROLE
+		FROM USER_MNG
+		WHERE USER_ROLE = 'ROLE_PROFESSOR'
+		AND USER_ID = #{userId}
+	</select>
+	
+	
+	
+	
+</mapper>

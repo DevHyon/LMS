@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="kr.or.ddit.mapper.LecMapper">
+
+	<!-- 전공 시간표 리스트 -->
+	<select id="majorList" resultType="scheduleVo">
+		SELECT
+			CODE_ID
+			, CODE_NAME
+		FROM COMMON_CODE
+		WHERE GROUP_CODE = 'LEC_SCHEDULE'
+		AND (
+		    CODE_ID LIKE '%13'
+		    OR CODE_ID LIKE '%24'
+		    OR CODE_ID LIKE '%57'
+		    OR CODE_ID LIKE '%68'
+		    )
+	</select>
+	
+	<!-- 교양 시간표 리스트 -->
+	<select id="cultureList" resultType="scheduleVo">
+		SELECT
+			CODE_ID
+			, CODE_NAME
+		FROM COMMON_CODE
+		WHERE GROUP_CODE = 'LEC_SCHEDULE'
+		AND (
+		    CODE_ID LIKE '%12'
+		    OR CODE_ID LIKE '%23'
+		    OR CODE_ID LIKE '%34'
+		    OR CODE_ID LIKE '%45'
+		    OR CODE_ID LIKE '%56'
+		    OR CODE_ID LIKE '%67'
+		    OR CODE_ID LIKE '%78'
+		    )
+	</select>
+	
+	<!-- 강의 등록 -->
+	<insert id="lectureInsert" parameterType="lecVo">
+		INSERT INTO LECTURE
+		(LEC_ID, SUB_CODE, LEC_PROFESSOR_NAME, LEC_SEMESTER, CLASSROOM_ID, LEC_CAPACITY, LEC_SCHEDULE,
+			LEC_START_DATE, LEC_END_DATE, LEC_STATUS, LEC_CREATED_AT, LEC_REGISTRANT, LEC_DAYS)
+		VALUES(
+			(SELECT NVL(MAX(LEC_ID), 0) + 1 FROM LECTURE), #{subCode}, #{lecProfessorName}, #{lecSemester}, #{classroomId}, #{lecCapacity}, #{lecSchedule},
+			#{lecStartDate}, #{lecEndDate}, #{lecStatus}, SYSDATE, #{lecRegistrant}, #{lecDays}
+		)
+	</insert>
+	
+	<!-- 강의 목록 -->
+	<select id="lectureList" parameterType="map" resultType="lecVo">
+		SELECT * FROM (
+	        SELECT
+	            V.*,
+	            ROWNUM RNUM
+	        FROM (
+	            SELECT
+				    L.LEC_ID AS LEC_ID
+				    , L.SUB_CODE
+				    , L.LEC_PROFESSOR_NAME
+				    , L.LEC_SEMESTER
+				    , L.CLASSROOM_ID
+				    , L.LEC_CAPACITY
+				    , CC.CODE_NAME AS LEC_SCHEDULE
+				    , L.LEC_START_DATE
+				    , L.LEC_END_DATE
+				    , L.LEC_STATUS
+				    , L.LEC_CREATED_AT
+				    , L.LEC_UPDATED_AT
+				    , L.LEC_REGISTRANT
+				    , L.LEC_DAYS
+				    , S.SUB_NAME
+				    , D.DEPT_NAME
+				FROM LECTURE L, SUBJECTS S, DEPARTMENT D, COMMON_CODE CC
+				WHERE L.SUB_CODE = S.SUB_CODE AND S.DEPT_CODE = D.DEPT_CODE AND l.LEC_SCHEDULE = CC.CODE_ID
+	            <where>
+	                <if test="searchWord != null and searchWord != ''">
+	                    AND VOL_NAME LIKE '%' || #{searchWord} || '%'
+	                </if>
+	            </where>
+	            ORDER BY LEC_ID DESC
+	        ) V
+	        WHERE ROWNUM &lt;= #{endRow}
+	    )
+	    WHERE RNUM &gt;= #{startRow}
+	</select>
+	
+	<!-- 강의 목록(전체) -->
+	<select id="lectureListAll" resultType="lecVo">
+		SELECT
+		    L.LEC_ID
+		    , L.SUB_CODE
+		    , L.LEC_PROFESSOR_NAME
+		    , L.LEC_SEMESTER
+		    , L.CLASSROOM_ID
+		    , L.LEC_CAPACITY
+		    , CC.CODE_NAME AS LEC_SCHEDULE
+		    , L.LEC_START_DATE
+		    , L.LEC_END_DATE
+		    , L.LEC_STATUS
+		    , L.LEC_CREATED_AT
+		    , L.LEC_UPDATED_AT
+		    , L.LEC_REGISTRANT
+		    , L.LEC_DAYS
+		    , D.DEPT_NAME
+		    , S.SUB_NAME
+		    , S.SUB_CREDIT
+            , S.SUB_TYPE
+            , S.DEPT_CODE
+		FROM LECTURE L, SUBJECTS S, DEPARTMENT D, COMMON_CODE CC
+		WHERE L.SUB_CODE = S.SUB_CODE AND S.DEPT_CODE = D.DEPT_CODE
+		AND l.LEC_SCHEDULE = CC.CODE_ID
+	</select>
+	
+	<!-- 강의계획서 등록 -->
+	<insert id="syllabusInsert" parameterType="syllabusVo">
+		INSERT INTO SYLLABUS
+			(SYL_ID, LEC_ID, FILE_GROUP_NO, SYL_CREATED_AT)
+		VALUES
+			(
+			(SELECT NVL(MAX(SYL_ID), 0) + 1 FROM SYLLABUS), #{lecId}, #{fileGroupNo}, SYSDATE
+			)
+	</insert>
+	
+	
+	
+	
+</mapper>

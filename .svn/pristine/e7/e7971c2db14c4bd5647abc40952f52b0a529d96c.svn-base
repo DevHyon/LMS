@@ -1,0 +1,13 @@
+package kr.or.ddit.service;
+
+import kr.or.ddit.vo.DeptVo;
+
+public interface DeptService {
+	
+	// 학과 중복 검색
+	public int deptSearch(String deptCode);
+	
+	// 학과 등록
+	public int deptInsertForm(DeptVo deptVo);
+
+}

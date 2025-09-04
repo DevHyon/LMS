@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="kr.or.ddit.mapper.VolMapper">
+
+	<select id="volList" resultType="VolVo">
+		SELECT
+			VOL_ID
+			, VOL_NAME
+			, VOL_DESCRIPTION
+			, VOL_START_DATE
+			, VOL_END_DATE
+			, VOL_LOCATION
+			, VOL_REGISTRANT
+			, VOL_CREATED_AT
+			, VOL_UPDATED_AT
+			, VOL_FILE_GROUP_NO
+		FROM VOLUNTEER
+	</select>
+	
+	<!-- 봉사활동 등록 -->
+	<insert id="volInsertForm" parameterType="VolVo">
+		<!-- 
+		resultType : 쿼리로부터 반환되는 키 값의 자바 타입(Java Type)을 지정(int, String, Long)
+		order : 키 생성 쿼리를 메인 SQL(보통 <insert>)보다 먼저 실행할지(BEFORE) 또는 
+				나중에 실행할지(AFTER)를 지정
+		keyProperty : selectKey 쿼리로부터 반환된 키 값을 저장할 파라미터 
+				객체(매퍼인터페이스의 메서드에 전달되는 객체)의 속성(property) 이름을 지정
+		 -->
+		<selectKey resultType="int" order="BEFORE" keyProperty="volId">
+			SELECT NVL(MAX(VOL_ID), 0) + 1 FROM VOLUNTEER
+		</selectKey>
+	
+         INSERT INTO VOLUNTEER
+         			(VOL_ID, VOL_NAME, VOL_DESCRIPTION, VOL_START_DATE, VOL_END_DATE, 
+         				VOL_LOCATION, VOL_REGISTRANT, VOL_CREATED_AT
+         <if test="volFileGroupNo != null and volFileGroupNo != 0">
+         	, VOL_FILE_GROUP_NO
+         </if>
+         )
+         VALUES(#{volId}, #{volName}, #{volDescription}, #{volStartDate}, #{volEndDate},
+         			#{volLocation},#{volRegistrant},SYSDATE
+         <if test="volFileGroupNo != null and volFileGroupNo != 0">
+         	, #{volFileGroupNo}
+         </if>
+         )
+   </insert>
+   
+   <!-- 봉사활동 상세 정보 가져오기 -->
+   <select id="volDetail" parameterType="long" resultType="volVo">
+   		SELECT
+		    VOL_ID
+		    , VOL_NAME
+		    , VOL_DESCRIPTION
+		    , VOL_START_DATE
+		    , VOL_END_DATE
+		    , VOL_LOCATION
+		    , VOL_REGISTRANT
+		    , VOL_CREATED_AT
+		    , VOL_UPDATED_AT
+		    , VOL_FILE_GROUP_NO
+		FROM VOLUNTEER
+		WHERE VOL_ID = #{volId}
+   </select>
+   
+   <!-- 봉사활동 상세 페이지 파일첨부 가져오기 -->
+   <select id="fileList" parameterType="long" resultType="List">
+   		SELECT
+   			FILE_ID
+   			, FILE_GROUP_NO
+   			, FILE_ORIGINAL_NAME
+   			, FILE_SAVE_NAME
+   			, FILE_SAVE_LOCATION
+   			, FILE_SIZE
+   			, FILE_EXT
+   			, FILE_MIME
+   			, FILE_SAVE_DATE
+   			, FILE_DOWNCOUNT
+   		FROM FILE_DETAIL
+   		WHERE FILE_GROUP_NO = #{fileGroupNo}
+   </select>
+	
+	
+	
+	
+</mapper>

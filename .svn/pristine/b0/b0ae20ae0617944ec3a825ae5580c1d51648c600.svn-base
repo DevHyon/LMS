@@ -1,0 +1,290 @@
+package kr.or.ddit.service.impl;
+
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import kr.or.ddit.mapper.FileMapper;
+import kr.or.ddit.mapper.LecMapper;
+import kr.or.ddit.service.LecService;
+import kr.or.ddit.util.UploadController;
+import kr.or.ddit.vo.FileDetailVo;
+import kr.or.ddit.vo.LecNoticeVo;
+import kr.or.ddit.vo.LecVo;
+import kr.or.ddit.vo.ScheduleVo;
+import kr.or.ddit.vo.SyllabusVo;
+import kr.or.ddit.vo.VolVo;
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
+@Service
+public class LecServiceImpl implements LecService {
+	
+	private final UploadController uploadController;
+	
+	@Autowired
+	private LecMapper lecMapper;
+	
+	@Autowired
+	private FileMapper fileMapper;
+	
+	LecServiceImpl(UploadController uploadController) {
+		this.uploadController = uploadController;
+	}
+
+	@Override
+	public List<ScheduleVo> majorList() {
+		return lecMapper.majorList();
+	}
+
+	@Override
+	public List<ScheduleVo> cultureList() {
+		return lecMapper.cultureList();
+	}
+
+	@Override
+	public List<LecVo> lectureList(Map<String, Object> param) {
+		return lecMapper.lectureList(param);
+	}
+
+	@Override
+	public List<LecVo> lectureListAll() {
+		return lecMapper.lectureListAll();
+	}
+
+	@Override
+	public int lecFile(LecVo lecVo) {
+		MultipartFile[] multipartFiles = lecVo.getUploadFiles();
+		log.info("volFile -> multipartFiles : " + multipartFiles);
+		int result = 0;
+		
+		// 첨부파일 없을때는 fileGroupNo 생성안하게 처리
+		if(multipartFiles != null && multipartFiles.length > 0) {
+			boolean hasRealFile = false;
+			
+			for(MultipartFile mf : multipartFiles) {
+				if(mf != null && !mf.isEmpty()) {
+					hasRealFile = true;
+					break;
+				}
+			}
+			
+			if(hasRealFile) {
+				// fileGroupNo insert 및 파일상세테이블에 파일 insert
+				long fileGroupNo = this.uploadController.multiImageUpload(multipartFiles);
+				log.info("volFile -> fileGroupNo : " + fileGroupNo);
+				
+				// fileGroupNo 세팅
+				lecVo.setFileGroupNo(fileGroupNo);
+				log.info("volFile -> lecVo(fileGroupNo 세팅 후) : " + lecVo);
+				
+				// 강의등록 전에 강의계획서 등록
+				int result1 = this.lecMapper.lectureInsert(lecVo);
+				log.info("volFile -> result1 : " + result1);
+				if(result1 == 1) result = 1;
+			}
+		}
+		
+		return result;
+	}
+
+	@Override
+	public int lectureInsert(LecVo lecVo) {
+		return this.lecMapper.lectureInsert(lecVo);
+	}
+
+	@Override
+	public int boardCount() {
+		return lecMapper.boardCount();
+	}
+
+	@Override
+	public String schedule(String lecId) {
+		return lecMapper.schedule(lecId);
+	}
+
+	@Override
+	public String professorName(String lecId) {
+		return lecMapper.professorName(lecId);
+	}
+
+	@Override
+	public boolean isLectureProfessor(String lecId, Long userId) {
+		boolean isProfessor = false;
+		
+		int result = lecMapper.isLectureProfessor(lecId, userId);
+		if(result == 1) isProfessor = true;
+		
+		return isProfessor;
+	}
+
+	@Override
+	public int lecNoticeFile(LecNoticeVo lecNoticeVo) {
+		MultipartFile[] multipartFiles = lecNoticeVo.getUploadFiles();
+		log.info("lecNoticeFile -> multipartFiles : " + multipartFiles);
+		
+		// 첨부파일 없을때는 fileGroupNo 생성안하게 처리
+		if(multipartFiles != null && multipartFiles.length > 0) {
+			boolean hasRealFile = false;
+			
+			for(MultipartFile mf : multipartFiles) {
+				if(mf != null && !mf.isEmpty()) {
+					hasRealFile = true;
+					break;
+				}
+			}
+			
+			if(hasRealFile) {
+				// fileGroupNo insert 및 파일상세테이블에 파일 insert
+				long fileGroupNo = this.uploadController.multiImageUpload(multipartFiles);
+				log.info("lecNoticeFile -> fileGroupNo : " + fileGroupNo);
+				
+				// fileGroupNo 세팅
+				lecNoticeVo.setFileGroupNo(fileGroupNo);
+				log.info("lecNoticeFile -> lecNoticeVo(fileGroupNo 세팅 후) : " + lecNoticeVo);
+				
+			}
+		}
+		
+		int result = this.lecMapper.lecNoticeInsertForm(lecNoticeVo);
+		log.info("lecNoticeFile -> result : " + result);
+		
+		
+		
+		return result;
+	}
+
+	@Override
+	public List<LecNoticeVo> noticeList(Map<String, Object> param) {
+		return lecMapper.noticeList(param);
+	}
+
+	@Override
+	public int lecNoticeCount() {
+		return lecMapper.lecNoticeCount();
+	}
+
+	@Override
+	public LecNoticeVo noticeDetail(String lecId, Long lecNoticeNo) {
+		
+		// 조회수 업데이트
+		int result = lecMapper.noticeDetailCntUpdate(lecId, lecNoticeNo);
+		log.info("lecServiceImpl -> noticeDetail -> result : " + result);
+		
+		return lecMapper.noticeDetail(lecId, lecNoticeNo);
+	}
+
+	@Override
+	public List<FileDetailVo> fileList(Long fileGroupNo) {
+		return lecMapper.fileList(fileGroupNo);
+	}
+
+	@Override
+	public boolean deleteFileById(FileDetailVo vo) {
+		boolean result = false;
+		int result1 = lecMapper.deleteFileById(vo);
+		if(result1 == 1) result = true;
+		
+		return result;
+	}
+
+	@Override
+	public int fileGroupNoCount(long fileGroupNo) {
+		return lecMapper.fileGroupNoCount(fileGroupNo);
+	}
+
+	@Override
+	public boolean deleteFileGroupNo(long fileGroupNo) {
+		boolean result = false;
+		int result1 = lecMapper.deleteFileGroupNo(fileGroupNo);
+		if(result1 == 1) result = true;
+		
+		return result;
+	}
+
+	@Override
+	public int lecNoticeFileUpdate(LecNoticeVo lecNoticeVo) {
+		MultipartFile[] multipartFiles = lecNoticeVo.getUploadFiles();
+		log.info("volFile -> multipartFiles : " + multipartFiles);
+		
+		// 첨부파일 없을때는 fileGroupNo 생성 안하게 처리
+		if(multipartFiles != null && multipartFiles.length > 0) {
+			boolean hasRealFile = false;
+			
+			for(MultipartFile mf : multipartFiles) {
+				if(mf != null && !mf.isEmpty()) {
+					hasRealFile = true;
+					break;
+				}
+			}
+			
+			if(hasRealFile) {
+				log.info("hasRealFile!!!!!!!!!!!!!!!!!!!!!!!!");
+				
+				// 기존에 첨부파일이 DB에 있는지 확인
+				Long OrgFileGroupNo = lecNoticeVo.getFileGroupNo();
+				log.info("volFileUpdate -> OrgFileGroupNo : " + OrgFileGroupNo);
+				
+				Long checkFileGroupNo = fileMapper.checkFileGroupNo(OrgFileGroupNo);
+				// 기존 첨부파일이 없다면 새로운 FILE_GROUP_NO를 추가하여 첨부파일 업데이트
+				if(checkFileGroupNo == null) {
+					log.info("checkFileGroupNo가 NULLOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO");
+					
+					long fileGroupNo = this.uploadController.multiImageUploadUpdate1(multipartFiles);
+					log.info("volFile -> fileGroupNo : " + fileGroupNo);
+					
+					// fileGroupNo 세팅
+					lecNoticeVo.setFileGroupNo(fileGroupNo);
+					log.info("volFile -> lecNoticeVo(fileGroupNo 세팅 후) : " + lecNoticeVo);
+					
+				}
+				else {
+					log.info("checkFileGroupNo가 NULLXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX");
+					// 기존 첨부파일이 있다면 기존의 FILE_GROUP_NO에 FILE_ID를 이어서 추가하여 수정
+					long fileGroupNo = this.uploadController.multiImageUploadUpdate2(multipartFiles, checkFileGroupNo);
+					log.info("lecNoticeFileUpdate -> fileGroupNo : " + fileGroupNo);
+					
+					// fileGroupNo 세팅
+					lecNoticeVo.setFileGroupNo(fileGroupNo);
+					log.info("lecNoticeFileUpdate -> VolVo(fileGroupNo 세팅 후) : " + lecNoticeVo);
+				}
+				
+				
+			}
+		}
+		
+		int result = this.lecMapper.lecNoticeFileUpdate(lecNoticeVo);
+		log.info("lecNoticeFileUpdate -> result : " + result);
+		
+		
+		
+		return result;
+	}
+
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

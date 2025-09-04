@@ -1,0 +1,17 @@
+package kr.or.ddit.mapper;
+
+import org.apache.ibatis.annotations.Mapper;
+
+import kr.or.ddit.vo.FileDetailVo;
+import kr.or.ddit.vo.FileGroupVo;
+
+@Mapper
+public interface FileMapper {
+	
+	// 오늘 날짜 기준으로 FILE_GROUP_NO의 "일일 일련번호"를 자동으로 생성
+	public int insertFileGroup(FileGroupVo fileGroupVo);
+	
+	// 파일 그룹에 맞는 파일 상세 테이블 insert
+	public int insertFileDetail(FileDetailVo fileDetailVo);
+
+}

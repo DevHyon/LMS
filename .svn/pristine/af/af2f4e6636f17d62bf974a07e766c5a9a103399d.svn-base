@@ -1,0 +1,115 @@
+package kr.or.ddit.config;
+
+import javax.sql.DataSource;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configuration.WebSecurityCustomizer;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+
+import jakarta.servlet.DispatcherType;
+import kr.or.ddit.service.impl.UserDetailServiceImpl;
+
+@EnableWebSecurity(debug = false) // Spring Security를 활성화하겠다는 뜻. debug 옵션을 켜면 디버그 로그가 뜨지만, 보통 false
+@Configuration // 스프링이 환경설정을 위한 자바빈 객체로 등록해줌
+@EnableMethodSecurity // Controller의 메소드에 PreAuthorize, PostAuthorize, Secured 애너테이션 사용 가능(권한 체킹)
+public class SecurityConfig {
+
+	// 0. application.properties에 설정한 spring.datasource D.I(의존성 주입)
+	// DB 연결(회원테이블, 권한테이블)
+	// 이 코드는 직접 쓰이진 않지만, 보통 DB 기반 인증할 때 꼭 DI함
+	@Autowired
+	DataSource datasource;
+
+	// 0. 스프링시큐리티의 사용자정보를 담은 객체 DI
+	// UserDetailService 인터페이스(스프링 프레임워크) -> UserDetailServiceImpl 구현클래스(우리)
+	@Autowired
+	UserDetailServiceImpl userDetailServiceImpl;
+	
+	// 권한에 따라 페이지 구분하기(학교, 교수, 학생)
+	@Autowired
+	private CustomAuthenticationSuccessHandler customAuthenticationSuccessHandler;
+
+
+	// 1. 스프링 시큐리티 기능 비활성화
+	@Bean
+	public WebSecurityCustomizer configure() {
+		return (web) -> web.ignoring().requestMatchers(new AntPathRequestMatcher("/static/**"));
+	}
+
+	// ***2. 특정 HTTP 요청에 대한 웹 기반 보안 구성
+	@Bean
+	protected SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+	    http
+	        .csrf(csrf -> csrf.disable())
+	        .httpBasic(hbasic -> hbasic.disable())
+	        .headers(config -> config.frameOptions(customizer -> customizer.sameOrigin()))
+	        .authorizeHttpRequests(authz -> authz
+	            .dispatcherTypeMatchers(DispatcherType.FORWARD, DispatcherType.ASYNC).permitAll()
+	            .requestMatchers("/login","/signup","/user", "/error", "/js/**","/css/**","/adminlte/**","/images/**","/blog/**").permitAll()
+	            .requestMatchers("/school/**").hasAnyRole("SCHOOL", "ADMIN")
+	            .requestMatchers("/professor/**").hasAnyRole("PROFESSOR", "ADMIN")
+	            .requestMatchers("/student/**").hasAnyRole("STUDENT", "ADMIN")
+	            .requestMatchers("/admin/**").hasRole("ADMIN")
+	            .anyRequest().authenticated()
+	        )
+	        .formLogin(form -> form
+	            .loginPage("/login")
+	            .successHandler(customAuthenticationSuccessHandler)
+	            .permitAll()
+	        )
+	        .logout(logout -> logout
+	            .logoutUrl("/logout")
+	            .logoutSuccessUrl("/login?logout")
+	            .invalidateHttpSession(true)
+	            .deleteCookies("JSESSIONID")
+	            .permitAll()
+	        )
+	        .sessionManagement(session -> session
+	            .sessionFixation().migrateSession()
+	            .maximumSessions(1)
+	        );
+	    
+	    return http.build();
+	}
+
+
+	// 3. 인증(로그인) 관리자 관련 설정(UserDetailServiceImpl)
+	/*
+	 * 사용자 정보를 가져올 서비스를 재정의하거나, 인증 방법, 예를들어 LDAP, JDBC 기반 인증 등을 설정할 때 사용함
+	 */
+	/*
+	 * 요청URI : /login 요청파라미터 : request{username=test@test.com,password=java} 요청방식 :
+	 * post
+	 */
+	@Bean
+	public AuthenticationManager authenticationManager(HttpSecurity http, BCryptPasswordEncoder bCryptPasswordEncoder,
+			UserDetailsService detailsService) {
+		// 4. 사용자 정보 서비스 설정
+		/*
+		 * userDetailsService() : 사용자 정보를 가져올 서비스를 설정함. 이때 설정하는 서비스클래스는 반드시
+		 * UserDetailsService를 상속받은 클래스여야 함. passwordEncoder() : 비밀번호를 암호화하기 위한 인코더를 설정
+		 */
+		DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider();
+		authProvider.setUserDetailsService(this.userDetailServiceImpl);
+		authProvider.setPasswordEncoder(bCryptPasswordEncoder);
+
+		return new ProviderManager(authProvider);
+	}
+
+	// 5. 패스워드 인코더로 사용할 빈 등록
+	@Bean
+	public BCryptPasswordEncoder bCryptPasswordEncoder() {
+		return new BCryptPasswordEncoder();
+	}
+}

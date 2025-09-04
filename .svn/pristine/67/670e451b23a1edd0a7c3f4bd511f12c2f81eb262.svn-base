@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="kr.or.ddit.mapper.CourseRegistrationMapper">
+	
+	<!-- 학기 가져오기 -->
+	<select id="getCurrentSemester" resultType="String">
+		SELECT CASE 
+		         WHEN TO_CHAR(SYSDATE, 'MM') = '02' THEN TO_CHAR(SYSDATE, 'YYYY') || '-01'
+		         WHEN TO_CHAR(SYSDATE, 'MM') = '08' THEN TO_CHAR(SYSDATE, 'YYYY') || '-02'
+		         ELSE '해당없음'
+		       END AS semester
+		FROM dual
+	</select>
+	
+    <!-- 하나씩 insert -->
+    <insert id="insertOne">
+        INSERT INTO ENROLLMENT
+            (ENR_ID, LEC_ID, ENR_USER_ID, ENR_SEMESTER, ENR_DATE, SUB_CODE, ENR_STATUS)
+        VALUES
+            ((SELECT NVL(MAX(ENR_ID), 0) + 1 FROM ENROLLMENT), #{lecId}, #{userId}, #{semester}, SYSDATE, #{subCode}, 'COMPLETED')
+    </insert>
+    
+    <!-- 수강중인 강의 가져오기 -->
+   	<select id="taskingLecture" parameterType="map" resultType="courseVo">
+	    SELECT
+	        e.ENR_ID,
+	        e.ENR_USER_ID,
+	        e.ENR_SEMESTER,
+	        e.ENR_STATUS,
+	        l.LEC_ID,
+	        l.SUB_CODE,
+	        s.SUB_NAME,
+	        s.SUB_TYPE,
+	        s.SUB_CREDIT
+	    FROM ENROLLMENT e
+	    JOIN LECTURE l
+	      ON e.LEC_ID = l.LEC_ID
+	    JOIN SUBJECTS s
+	      ON l.SUB_CODE = s.SUB_CODE
+	    WHERE e.ENR_USER_ID = #{userId}
+	      AND e.ENR_STATUS = 
+	        <choose>
+	            <when test="enrStatus == 'TASKING'"> 'TASKING' </when>
+	            <when test="enrStatus == 'COMPLETED'"> 'COMPLETED' </when>
+	            <when test="enrStatus == 'DONE'"> 'DONE' </when>
+	            <otherwise> 'TASKING' </otherwise>
+	        </choose>
+	    ORDER BY e.ENR_ID DESC
+	</select>
+	
+	<!-- 수강중인 강의 갯수 -->
+   	<select id="taskingLectureCnt" parameterType="map" resultType="int">
+	    SELECT
+	        COUNT(e.ENR_ID)
+	    FROM ENROLLMENT e
+	    JOIN LECTURE l
+	      ON e.LEC_ID = l.LEC_ID
+	    JOIN SUBJECTS s
+	      ON l.SUB_CODE = s.SUB_CODE
+	    WHERE e.ENR_USER_ID = #{userId}
+	      AND e.ENR_STATUS = 
+	        <choose>
+	            <when test="enrStatus == 'TASKING'"> 'TASKING' </when>
+	            <when test="enrStatus == 'COMPLETED'"> 'COMPLETED' </when>
+	            <when test="enrStatus == 'DONE'"> 'DONE' </when>
+	            <otherwise> 'TASKING' </otherwise>
+	        </choose>
+	</select>
+	
+	<!-- 수강현황 리스트 가져오기 페이지 추가한 쿼리 -->
+	<select id="findByStatusPaged" parameterType="map" resultType="courseVo">
+		SELECT *
+		FROM (
+		  SELECT V.*, ROWNUM AS RNUM
+		  FROM (
+		    SELECT
+		        e.ENR_ID,
+		        e.ENR_USER_ID,
+		        e.ENR_SEMESTER,
+		        e.ENR_STATUS,
+		        l.LEC_ID,
+		        l.SUB_CODE,
+		        s.SUB_NAME,
+		        s.SUB_TYPE,
+		        s.SUB_CREDIT
+		    FROM ENROLLMENT e
+		    JOIN LECTURE   l ON e.LEC_ID = l.LEC_ID
+		    JOIN SUBJECTS  s ON l.SUB_CODE = s.SUB_CODE
+		    WHERE e.ENR_USER_ID = #{userId}
+		      AND e.ENR_STATUS =
+		        <choose>
+		          <when test="enrStatus == 'TASKING'">   'TASKING'   </when>
+		          <when test="enrStatus == 'COMPLETED'"> 'COMPLETED' </when>
+		          <when test="enrStatus == 'DONE'">      'DONE'      </when>
+		          <otherwise>                             'TASKING'   </otherwise>
+		        </choose>
+		    ORDER BY e.ENR_ID DESC
+		  ) V
+		  WHERE ROWNUM &lt;= #{endRow}   <!-- 끝행 -->
+		)
+		WHERE RNUM &gt;= #{startRow}     <!-- 시작행 -->
+	</select>
+		
+	<!-- 나의 수강현황 상세화면 -->
+	<select id="myLectureDetail" parameterType="courseVo" resultType="courseVo">
+		SELECT
+	        e.ENR_ID
+	        , e.ENR_USER_ID
+	        , e.LEC_ID
+	        , e.ENR_SEMESTER
+	        , e.ENR_STATUS
+	        , l.LEC_ID
+	        , l.SUB_CODE
+	        , s.SUB_NAME
+	        , s.SUB_TYPE
+	        , s.SUB_CREDIT
+	    FROM ENROLLMENT e
+	    JOIN LECTURE   l ON e.LEC_ID = l.LEC_ID
+	    JOIN SUBJECTS  s ON l.SUB_CODE = s.SUB_CODE
+	    WHERE e.ENR_USER_ID = #{enrUserId}
+	    AND e.LEC_ID = #{lecId}
+	</select>
+	
+	<!-- 나의 수강현황 상세화면(교수용) -->
+	<select id="myLectureDetailProfessor" parameterType="String" resultType="courseVo">
+		SELECT
+		    L.LEC_ID
+		    , L.SUB_CODE
+		    , L.LEC_PROFESSOR_NAME
+		    , L.LEC_SEMESTER
+		    , L.CLASSROOM_ID
+		    , L.LEC_CAPACITY
+		    , L.LEC_SCHEDULE
+		    , C.CODE_NAME
+		    , L.LEC_START_DATE
+		    , L.LEC_END_DATE
+		    , L.LEC_STATUS
+		    , L.LEC_CREATED_AT
+		    , L.LEC_UPDATED_AT
+		    , L.LEC_REGISTRANT
+		    , L.LEC_DAYS
+		    , L.FILE_GROUP_NO
+		FROM LECTURE L, COMMON_CODE C
+		WHERE L.LEC_SCHEDULE = C.CODE_ID
+		AND L.LEC_ID = #{lecId}
+	</select>
+	
+	<!-- 수강중인 강의 갯수(교수용) -->
+	<select id="taskingLectureProfessorCnt" parameterType="Long" resultType="int">
+		SELECT COUNT(*) FROM (
+			SELECT
+		        DISTINCT e.SUB_CODE
+		    FROM ENROLLMENT e
+		    JOIN LECTURE l
+		      ON e.LEC_ID = l.LEC_ID
+		    JOIN SUBJECTS s
+		      ON l.SUB_CODE = s.SUB_CODE
+		    WHERE e.LEC_ID IN (
+		    		SELECT 
+		    			LEC_ID 
+		    		FROM LECTURE 
+		    		WHERE LEC_REGISTRANT = #{userId}
+		    		)
+		    AND e.ENR_STATUS = 
+		        <choose>
+		            <when test="enrStatus == 'TASKING'"> 'TASKING' </when>
+		            <when test="enrStatus == 'COMPLETED'"> 'COMPLETED' </when>
+		            <when test="enrStatus == 'DONE'"> 'DONE' </when>
+		            <otherwise> 'TASKING' </otherwise>
+		        </choose>
+	    )
+	</select>
+	
+	<!-- 수강현황 리스트 가져오기 페이지 추가한 쿼리(교수용) -->
+	<select id="findByStatusPagedProfessor" parameterType="map" resultType="courseVo">
+		SELECT *
+		FROM (
+		  SELECT V.*, ROWNUM AS RNUM
+		  FROM (
+		    SELECT
+		        DISTINCT l.LEC_ID,
+			    s.SUB_NAME,
+			    e.ENR_STATUS
+		    FROM ENROLLMENT e
+		    JOIN LECTURE l ON e.LEC_ID = l.LEC_ID
+		    JOIN SUBJECTS s ON l.SUB_CODE = s.SUB_CODE
+		    WHERE e.LEC_ID IN (
+			    		SELECT 
+			    			LEC_ID 
+			    		FROM LECTURE 
+			    		WHERE LEC_REGISTRANT = #{userId}
+			    		)
+			AND e.ENR_STATUS =
+			<choose>
+				<when test="enrStatus == 'TASKING'">   'TASKING'   </when>
+				<when test="enrStatus == 'COMPLETED'"> 'COMPLETED' </when>
+				<when test="enrStatus == 'DONE'">      'DONE'      </when>
+				<otherwise>                             'TASKING'   </otherwise>
+			</choose>
+		    ORDER BY l.LEC_ID DESC
+		  ) V
+		  WHERE ROWNUM &lt;= #{endRow}   <!-- 끝행 -->
+		)
+		WHERE RNUM &gt;= #{startRow}     <!-- 시작행 -->
+	</select>
+	
+	<!-- 메시지 참여자 추가를 위해 강의ID를 통한 수강중인 학생 userId 조회 -->
+	<select id="findStudentsByLectureId" parameterType="String" resultType="Long">
+		SELECT
+			DISTINCT ENR_USER_ID
+		FROM ENROLLMENT
+		WHERE ENR_STATUS = 'TASKING'
+		AND LEC_ID = #{lecId}
+	</select>
+			
+		
+
+	
+	
+</mapper>

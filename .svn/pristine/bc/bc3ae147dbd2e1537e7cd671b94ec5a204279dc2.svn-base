@@ -1,0 +1,39 @@
+package kr.or.ddit.vo;
+
+import java.util.Date;
+
+import org.springframework.format.annotation.DateTimeFormat;
+
+import lombok.Data;
+
+@Data
+public class LecVo {
+	
+	private String lecId;
+	private String subCode;
+	private String lecProfessorName;
+	private String lecSemester;
+	private String classroomId;
+	private int lecCapacity;
+	private String lecSchedule;
+	
+	@DateTimeFormat(pattern = "yyyy-MM-dd")
+	private Date lecStartDate;
+	
+	@DateTimeFormat(pattern = "yyyy-MM-dd")
+	private Date lecEndDate;
+	
+	private String lecStatus;
+	private Date lecCreatedAt;
+	private Date lecUpdatedAt;
+	private int lecRegistrant;
+	private int lecDays;
+	
+	private String subName;
+	private String deptName;
+	private String deptCode;
+	
+	private String subCredit;
+	private String subType;
+
+}

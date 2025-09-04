@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="kr.or.ddit.mapper.SubMapper">
+	
+	<!-- 과목코드 중복 검색 -->
+	<select id="subCodeSearch" parameterType="String" resultType="int">
+		SELECT
+		    COUNT(SUB_CODE)
+		FROM SUBJECTS
+		WHERE SUB_CODE = #{subCode}
+	</select>
+	
+	<!-- 과목 등록 -->
+	<insert id="subInsertForm" parameterType="subVo">
+		INSERT INTO SUBJECTS
+			(SUB_CODE, DEPT_CODE, SUB_NAME, SUB_CREDIT, SUB_TYPE, SUB_DESCRIPTION, SEMESTER_OFFERED, 
+			SUBJECTS_CREATED_AT, SUB_REGISTRANT, SUB_STATUS)
+		VALUES
+			(#{subCode}, #{deptCode}, #{subName}, #{subCredit}, #{subType}, #{subDescription}, #{semesterOffered},
+			SYSDATE, #{subRegistrant}, #{subStatus})
+	</insert>
+	
+	
+	
+	
+	
+</mapper>

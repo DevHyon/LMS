@@ -1,0 +1,19 @@
+package kr.or.ddit.mapper;
+
+import java.util.List;
+
+import org.apache.ibatis.annotations.Mapper;
+
+import kr.or.ddit.vo.VolVo;
+
+@Mapper
+public interface VolMapper {
+	
+	// 봉사활동 목록
+	public List<VolVo> volList();
+	
+	// 봉사활동 등록
+	public int volInsertForm(VolVo volVo);
+
+
+}

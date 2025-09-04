@@ -1,0 +1,176 @@
+package kr.or.ddit.config;
+
+import javax.sql.DataSource;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configuration.WebSecurityCustomizer;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+
+import jakarta.servlet.DispatcherType;
+import kr.or.ddit.service.impl.UserDetailServiceImpl;
+
+
+@EnableWebSecurity(debug=false)		// Spring Security를 활성화하겠다는 뜻. debug 옵션을 켜면 디버그 로그가 뜨지만, 보통 false
+@Configuration						// 스프링이 환경설정을 위한 자바빈 객체로 등록해줌
+@EnableMethodSecurity				//Controller의 메소드에 PreAuthorize, PostAuthorize, Secured 애너테이션 사용 가능(권한 체킹)
+public class SecurityConfig {
+
+	//0. application.properties에 설정한 spring.datasource D.I(의존성 주입)
+	//DB 연결(회원테이블, 권한테이블)
+	// 이 코드는 직접 쓰이진 않지만, 보통 DB 기반 인증할 때 꼭 DI함
+	@Autowired
+	DataSource datasource;
+	
+	//0. 스프링시큐리티의 사용자정보를 담은 객체 DI
+	//UserDetailService 인터페이스(스프링 프레임워크) -> UserDetailServiceImpl 구현클래스(우리)
+	@Autowired
+	UserDetailServiceImpl userDetailServiceImpl; 
+	
+	//1. 스프링 시큐리티 기능 비활성화
+	/*
+	 스프링 시큐리티의 모든 기능을 사용하지 않게 설정하는 코드. 즉, 인증, 인가 서비스를 모든 곳에 적용하지는 않음
+	 일반적으로 정적 리소스(이미지, HTML 파일)에 설정함. 정적 리소스만 스프링 시큐리티 사용을 비활성화 하는 데
+	 static 하위 경로에 있는 리소스를 대상으로 ignoring() 메서드를 사용함
+	 
+	 이 경로의 리소스는 인증/인가 필터를 타지 않음
+	 */
+	public WebSecurityCustomizer configure() {
+		return (web)->web.ignoring()
+				.requestMatchers(new AntPathRequestMatcher("/static/**"));
+	}
+	
+	//***2. 특정 HTTP 요청에 대한 웹 기반 보안 구성
+	/*
+	 이 메서드에서 인증/인가 및 로그인, 로그아웃 관련 설정을 할 수 있음
+	 
+	 클라이언트 ----> 필터1 ----> 필터2 ---> 필터3 ---> 서버
+	 클라이언트 <---- 필터1 <---- 필터2 <--- 필터3 <--- 서버
+	 
+	           req		req			req		  req
+	           resp		resp		resp      resp
+	           
+	 * CSRF(Cross-Site Request Forgery) 보호 비활성화
+	 * csrf().disable() : REST API나 단순 테스트 개발시 많이 꺼두나, 실서비스에선 꼭 켜보는게 보안상 안전함
+	           
+	 * HTTP Basic : 시큐리티에서 제공해주는 기본 인증 방식(구식 form), HTTP Basic 인증 비활성화 
+	 * httpBasic().disable() : HTTP Basic 인증(옛날 방식, 브라우저 팝업)이 싫으면 끔
+	 
+	 * sameOrigin : iframe 설정
+		 X-Frame-Options 헤더는 브라우저에서 렌더링을 허용, 금지 여부를 결정하는 응답헤더이다. 
+		 헤더 설정: X-Frame-Options를 SAMEORIGIN으로 설정하여 동일 출처의 프레임만 허용 (H2 콘솔 등 사용 시 필요)
+			사용 가능한 옵션은 아래와 같다.
+			DENY : iframe 비허용(불가)
+			SAMEORIGIN : 동일 도메인 내에선 접근 가능
+			ALLOW-FROM {도메인} : 특정 도메인 접근 가능
+	 * frameOptions().sameOrigin() : H2 DB 콘솔 등 내부 프레임 쓸 때 브라우저 보안 에러 막음
+	
+	 * .authorizeHttpRequests(... : // HTTP 요청에 대한 인가(권한) 규칙 설정
+	 * authorizeHttpRequests() : 경로별로 인증/권한이 필요한지 설정
+	 * formLogin() : 스프링 기본 로그인폼이 아니라, 내가 만든 커스텀 로그인페이지 쓰고 싶을 때 경로 지정
+	 * defaultSuccessUrl() : 로그인 성공하면 어느 페이지로 이동할지 지정
+	 * sessionManagement().maximumSessions(1) : 한 계정 동시 로그인 제한
+	 * logout() : 로그아웃 이후 리다이렉트, 세션 무효화 등
+	 		
+	 * authz.dispatcherTypeMatchers(DispatcherType.FORWARD..
+	  					: FORWARD, ASYNC 디스패처 유형의 요청은 모두 허용 (서블릿 포워딩 등)
+	  					
+	 * .requestMatchers(... : 특정 경로들에 대한 요청은 인증 없이 모두 허용
+	  
+	 * "/ceo/**" 경로는 "ROLE_CEO" 역할을 가진 사용자만 접근 허용 
+	  
+	 * "/manager/**" 경로는 "ROLE_CEO" 또는 "ROLE_MANAGER" 역할을 가진 사용자만 접근 허용 
+	  
+	 * .anyRequest().authenticated() : 위에서 설정한 경로 외의 모든 요청은 인증(로그인)된 사용자만 접근 허용 
+	  									인증 authentication 로그인 / 인가 authorization 권한(ROLE)
+	  
+	  // 폼 기반 로그인 설정
+    .formLogin(formLogin -> formLogin
+            // 사용자 정의 로그인 페이지 경로 설정
+            .loginPage("/login")
+            // 로그인 성공 시 리다이렉트될 기본 URL 설정
+            .defaultSuccessUrl("/articles/list")
+    )
+    // 세션 관리 설정
+    .sessionManagement(session -> session
+            // 최대 동시 세션 수를 1로 제한 (중복 로그인 방지)
+            .maximumSessions(1)
+    )
+    // 로그아웃 설정
+    .logout(logout -> logout
+            // 로그아웃 성공 시 리다이렉트될 URL 설정
+            .logoutSuccessUrl("/login")
+            // 로그아웃 시 HTTP 세션 무효화
+            .invalidateHttpSession(true)
+    )
+    // SecurityFilterChain 빌드 및 반환
+    .build(); 
+	  
+	.requestMatchers("/notice/regist").hasRole("ADMIN")
+	.requestMatchers("/member/regist").hasAnyRole("ADMIN","MEMBER") //Any : 또는(or)
+	 */
+	@Bean
+	protected SecurityFilterChain filterChain(HttpSecurity http) throws Exception{
+		return http.csrf(csrf->csrf.disable()).httpBasic(hbasic->hbasic.disable())			// 
+				   .headers(config->config.frameOptions(customizer->customizer.sameOrigin()))
+				   .authorizeHttpRequests(
+						   authz->authz.dispatcherTypeMatchers(DispatcherType.FORWARD, DispatcherType.ASYNC).permitAll()
+						   			   .requestMatchers("/login","/signup","/user", "/error", "/js/**","/css/**","/adminlte/**","/images/**","/api/**","/blog/**","/**").permitAll()
+						   			   .anyRequest().authenticated())
+				   .formLogin(formLogin->formLogin
+						   		.loginPage("/login")	// ex) /ceo/regist 요청 시 ROLE_CEO 권한 체킹, 로그인이 필요함. 그 로그인 URL
+						   		.defaultSuccessUrl("/main"))
+				   .sessionManagement(session->session.maximumSessions(1))
+				   .logout(logout->logout
+						   .logoutSuccessUrl("/login")
+						   .invalidateHttpSession(true))	//session.invalidate() => 로그아웃
+				   .build();
+	}
+	
+	//3. 인증(로그인) 관리자 관련 설정(UserDetailServiceImpl)
+	/*
+	 사용자 정보를 가져올 서비스를 재정의하거나, 인증 방법, 예를들어 LDAP, JDBC 기반 인증 등을 설정할 때 사용함
+	 */
+	/* 
+    요청URI : /login
+    요청파라미터 : request{username=test@test.com,password=java}
+    요청방식 : post
+    */
+	@Bean
+	public AuthenticationManager authenticationManager(HttpSecurity http,
+			BCryptPasswordEncoder bCryptPasswordEncoder,
+			UserDetailsService detailsService) {
+		//4. 사용자 정보 서비스 설정
+		/*
+		 userDetailsService() : 사용자 정보를 가져올 서비스를 설정함.
+		 						 이때 설정하는 서비스클래스는 반드시 UserDetailsService를 상속받은 클래스여야 함.
+		 passwordEncoder() : 비밀번호를 암호화하기 위한 인코더를 설정
+		 */
+		DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider();
+		authProvider.setUserDetailsService(this.userDetailServiceImpl);
+		authProvider.setPasswordEncoder(bCryptPasswordEncoder);
+		
+		return new ProviderManager(authProvider);		
+	}
+	
+	//5. 패스워드 인코더로 사용할 빈 등록
+	@Bean
+	public BCryptPasswordEncoder bCryptPasswordEncoder() {
+		return new BCryptPasswordEncoder();
+	}
+}
+
+
+
+
+

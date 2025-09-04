@@ -1,0 +1,67 @@
+package kr.or.ddit.service.impl;
+
+import java.util.List;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import kr.or.ddit.mapper.VolMapper;
+import kr.or.ddit.service.VolService;
+import kr.or.ddit.util.UploadController;
+import kr.or.ddit.vo.FileDetailVo;
+import kr.or.ddit.vo.VolVo;
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
+@Service
+public class VolServiceImpl implements VolService {
+	
+	private final UploadController uploadController;
+	
+	@Autowired
+	VolMapper volMapper;
+	
+	VolServiceImpl(UploadController uploadController) {
+        this.uploadController = uploadController;
+    }
+
+	@Override
+	public List<VolVo> volList() {
+		return volMapper.volList();
+	}
+	
+	@Override
+	public int volFile(VolVo volVo) {
+		
+		MultipartFile[] multipartFiles = volVo.getUploadFiles();
+		log.info("volFile -> multipartFiles : " + multipartFiles);
+		
+		// fileGroupNo insert 및 파일상세테이블에 파일 insert
+		long fileGroupNo = this.uploadController.multiImageUpload(multipartFiles);
+		log.info("volFile -> fileGroupNo : " + fileGroupNo);
+		
+		// fileGroupNo 세팅
+		volVo.setVolFileGroupNo(fileGroupNo);
+		log.info("volFile -> VolVo(fileGroupNo 세팅 후) : " + volVo);
+		
+		int result = this.volMapper.volInsertForm(volVo);
+		log.info("volFile -> result : " + result);
+		
+		
+		
+		return result;
+	}
+
+	@Override
+	public VolVo volDetail(Long volId) {
+		return volMapper.volDetail(volId);
+	}
+
+	@Override
+	public List<FileDetailVo> fileList(long volFileGroupNo) {
+		return volMapper.fileList(volFileGroupNo);
+	}
+
+
+}

@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="kr.or.ddit.mapper.DeptMapper">
+	
+	<resultMap id="deptWithSubsMap" type="DeptVo">
+	    <id property="deptCode" column="DEPT_CODE"/>
+	    <result property="deptName" column="DEPT_NAME"/>
+	    <!-- 과목 리스트: subjectsList -->
+	    <collection property="subjectsList" ofType="SubVo">
+	        <result property="subCode" column="SUB_CODE"/>
+	        <result property="subName" column="SUB_NAME"/>
+	    </collection>
+	</resultMap>
+	
+	
+	<!-- 학과 중복 검색 -->
+	<select id="deptSearch" parameterType="String" resultType="int">
+		SELECT
+			COUNT(DEPT_CODE)
+		FROM DEPARTMENT
+		WHERE DEPT_CODE = #{deptCode}
+	</select>
+	
+	<!-- 학과 등록 -->
+	<insert id="deptInsertForm" parameterType="deptVo">
+		INSERT
+		    INTO DEPARTMENT
+		        (DEPT_CODE, DEPT_NAME, DEPT_OFFICE, DEPT_TEL)
+		    VALUES
+		        (#{deptCode}, #{deptName}, #{deptOffice}, #{deptTel})
+	</insert>
+	
+	<!-- 학과 리스트 가져오기 -->
+	<select id="getSubjectTypes" resultType="deptVo">
+		SELECT 
+			DEPT_CODE
+			, DEPT_NAME
+			, DEPT_OFFICE
+			, DEPT_TEL 
+		FROM DEPARTMENT
+	</select>
+	
+	<!-- 학과 목록(전체) -->
+	<select id="deptList" parameterType="map" resultType="deptVo">
+		SELECT * FROM (
+	        SELECT
+	            V.*,
+	            ROWNUM RNUM
+	        FROM (
+	            SELECT
+					DEPT_CODE
+					, DEPT_NAME
+					, DEPT_OFFICE
+					, DEPT_TEL
+				FROM DEPARTMENT
+				<where>
+				    <if test="deptName != null and deptName != ''">
+				        AND DEPT_NAME LIKE '%' || #{deptName} || '%'
+				    </if>
+				</where>
+	            ORDER BY DEPT_CODE DESC
+	        ) V
+	        WHERE ROWNUM &lt;= #{endRow}
+	    )
+	    WHERE RNUM &gt;= #{startRow}
+	</select>
+	
+	<!-- 학과 전체 데이터 수 조회 -->
+	<select id="boardCount" resultType="int">
+		SELECT
+			COUNT(DEPT_CODE)
+		FROM DEPARTMENT
+	</select>
+	
+	<!-- 모든 학과와, 그 학과에 속한 모든 과목 조회 -->
+	<select id="getDeptWithSubjects" resultMap="deptWithSubsMap">
+	    SELECT
+	        D.DEPT_CODE, D.DEPT_NAME,
+	        S.SUB_CODE, S.SUB_NAME
+	    FROM DEPARTMENT D
+	    LEFT JOIN SUBJECTS S ON D.DEPT_CODE = S.DEPT_CODE
+	    ORDER BY D.DEPT_CODE, S.SUB_CODE
+	</select>
+	
+	
+	
+	
+	
+	
+	
+</mapper>

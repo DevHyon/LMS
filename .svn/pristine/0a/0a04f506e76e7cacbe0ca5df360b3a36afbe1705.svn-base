@@ -1,0 +1,18 @@
+<%@ page language="java" contentType="text/html; charset=UTF-8" %>
+<!-- /// menu.jsp 인클루드 시작 /// -->
+<%@ include file="include/header.jsp" %>
+<!-- /// menu.jsp 인클루드 끝 /// -->
+
+<div class="jumbotron">
+   <div class="container">
+      <h1 class="display-3"></h1>
+   </div>
+</div>
+
+<!-- /// body 시작 /// -->
+<h1>Hello World</h1>
+<!-- /// body 끝 /// -->
+
+<!-- /// footer.jsp 인클루드 시작 /// -->
+<%@ include file="include/footer.jsp" %>
+<!-- /// footer.jsp 인클루드 끝 /// -->

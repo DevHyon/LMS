@@ -1,0 +1,49 @@
+package kr.or.ddit.mapper;
+
+import java.util.List;
+import java.util.Map;
+
+import org.apache.ibatis.annotations.Mapper;
+
+import kr.or.ddit.vo.LecNoticeVo;
+import kr.or.ddit.vo.LecVo;
+import kr.or.ddit.vo.ScheduleVo;
+import kr.or.ddit.vo.SyllabusVo;
+
+@Mapper
+public interface LecMapper {
+
+	// 전공 시간표 리스트
+	public List<ScheduleVo> majorList();
+	
+	// 교양 시간표 리스트
+	public List<ScheduleVo> cultureList();
+
+	// 강의 등록
+	public int lectureInsert(LecVo lecVo);
+
+	// 강의 목록 가져오기
+	public List<LecVo> lectureList(Map<String, Object> param);
+	
+	// 강의 목록(전체)
+	public List<LecVo> lectureListAll();
+	
+	// 강의등록 전에 강의계획서 등록
+	public int syllabusInsert(SyllabusVo syllabusVo);
+
+	// 전체 데이터 수 조회
+	public int boardCount();
+
+	// 과목별 CRUD 시간표 가져오기
+	public String schedule(String lecId);
+
+	// 나의 강의 현황 상세화면 교수 이름 가져오기
+	public String professorName(String lecId);
+
+	// DB에서 이 강의의 담당자인지 여부 확인(담당자 일경우 등록버튼 활성화)
+	public int isLectureProfessor(String lecId, Long userId);
+
+	// 강의별 공지사항 등록
+	public int lecNoticeInsertForm(LecNoticeVo lecNoticeVo);
+
+}

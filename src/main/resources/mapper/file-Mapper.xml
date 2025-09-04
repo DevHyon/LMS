@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="kr.or.ddit.mapper.FileMapper">
+
+	<!-- FILE_GROUP : FILE_DETAIL = 1 : N -->
+	<resultMap type="fileGroupVO" id="fileGroupMap">
+		<result property="fileGroupNo" column="FILE_GROUP_NO"/>
+		<result property="fileGroupCreatedAt" column="FILE_GROUP_CREATED_AT"/>
+		<result property="fileGroupDel" column="FILE_GROUP_DEL"/>
+		<collection property="fileDetailVoList" resultMap="fileDetailMap"></collection>		
+	</resultMap>
+	
+	<resultMap type="fileDetailVO" id="fileDetailMap">
+		<result property="fileId" column="FILE_ID"/>
+		<result property="volFileGroupNo" column="VOL_FILE_GROUP_NO"/>
+		<result property="fileOriginalName" column="FILE_ORIGINAL_NAME"/>
+		<result property="fileSaveName" column="FILE_SAVE_NAME"/>
+		<result property="fileSaveLocation" column="FILE_SAVE_LOCATION"/>
+		<result property="fileSize" column="FILE_SIZE"/>
+		<result property="fileExt" column="FILE_EXT"/>
+		<result property="fileMime" column="FILE_MIME"/>
+		<result property="fileSaveDate" column="FILE_SAVE_DATE"/>
+		<result property="fileDowncount" column="FILE_DOWNCOUNT"/>
+	</resultMap>
+	
+	
+	<!-- 오늘 날짜 기준으로 FILE_GROUP_NO의 "일일 일련번호"를 자동으로 생성 -->
+	<insert id="insertFileGroup" parameterType="fileGroupVo">
+		<selectKey resultType="long" order="BEFORE" keyProperty="fileGroupNo">
+			SELECT NVL(
+	           TO_NUMBER(SUBSTR(TO_CHAR(MAX(FILE_GROUP_NO)), 1, 8) 
+	           || TRIM(TO_CHAR(SUBSTR(TO_CHAR(MAX(FILE_GROUP_NO)), -3, 3) + 1, '000'))),
+	           TO_NUMBER(TO_CHAR(SYSDATE, 'YYYYMMDD') || '001')
+	       ) AS RSLT
+	    FROM FILE_GROUP
+	    WHERE SUBSTR(TO_CHAR(FILE_GROUP_NO), 1, 8) = TO_CHAR(SYSDATE, 'YYYYMMDD')
+		</selectKey>
+		
+		INSERT INTO FILE_GROUP(FILE_GROUP_NO, FILE_GROUP_CREATED_AT, FILE_GROUP_DEL)
+		VALUES(#{fileGroupNo}, SYSDATE, 'N')
+	</insert>
+	
+	<!-- 파일 그룹에 맞는 파일 상세 테이블 insert -->
+	<insert id="insertFileDetail" parameterType="fileDetailVo">
+		<selectKey resultType="int" order="BEFORE" keyProperty="fileId">
+			SELECT NVL(MAX(FILE_ID),0) + 1
+			FROM   FILE_DETAIL
+			WHERE  FILE_GROUP_NO = #{fileGroupNo}
+		</selectKey>
+		
+		INSERT INTO FILE_DETAIL(FILE_ID, FILE_GROUP_NO, FILE_ORIGINAL_NAME
+			, FILE_SAVE_NAME, FILE_SAVE_LOCATION, FILE_SIZE, FILE_EXT, FILE_MIME
+			, FILE_SAVE_DATE, FILE_DOWNCOUNT)
+		VALUES(#{fileId}, #{fileGroupNo}, #{fileOriginalName}
+			, #{fileSaveName}, #{fileSaveLocation}, #{fileSize}, #{fileExt}, #{fileMime}
+			, SYSDATE, 0)
+	</insert>
+	
+	<!-- sdf -->
+	<select id="getFileDetail" parameterType="fileDetailVo" resultType="fileDetailVo">
+		SELECT
+   			FILE_ID
+   			, FILE_GROUP_NO
+   			, FILE_ORIGINAL_NAME
+   			, FILE_SAVE_NAME
+   			, FILE_SAVE_LOCATION
+   			, FILE_SIZE
+   			, FILE_EXT
+   			, FILE_MIME
+   			, FILE_SAVE_DATE
+   			, FILE_DOWNCOUNT
+   		FROM FILE_DETAIL
+   		WHERE FILE_ID = #{fileId}
+   		AND FILE_GROUP_NO = #{fileGroupNo}
+	</select>
+	
+	<!-- 기존에 첨부파일이 DB에 있는지 확인  -->
+	<select id="checkFileGroupNo" parameterType="Long" resultType="Long">
+		SELECT
+			FILE_GROUP_NO
+		FROM FILE_GROUP
+		WHERE FILE_GROUP_NO = #{fileGroupNo}
+	</select>
+	
+	<!-- 주차별 동영상 상세화면에 필요한 fileDetailVo로 가져오기 -->
+	<select id="videoDetailFile" parameterType="Long" resultType="fileDetailVo">
+		SELECT
+   			FILE_ID
+   			, FILE_GROUP_NO
+   			, FILE_ORIGINAL_NAME
+   			, FILE_SAVE_NAME
+   			, FILE_SAVE_LOCATION
+   			, FILE_SIZE
+   			, FILE_EXT
+   			, FILE_MIME
+   			, FILE_SAVE_DATE
+   			, FILE_DOWNCOUNT
+   		FROM FILE_DETAIL
+   		WHERE FILE_GROUP_NO = #{fileGroupNo}
+	</select>
+	
+	<!-- fileGroupNo로 파일 상세 정보 가져오기 -->
+	<select id="getFileDetailByNo" parameterType="long" resultType="fileDetailVo">
+		SELECT
+   			FILE_ID
+   			, FILE_GROUP_NO
+   			, FILE_ORIGINAL_NAME
+   			, FILE_SAVE_NAME
+   			, FILE_SAVE_LOCATION
+   			, FILE_SIZE
+   			, FILE_EXT
+   			, FILE_MIME
+   			, FILE_SAVE_DATE
+   			, FILE_DOWNCOUNT
+   		FROM FILE_DETAIL
+   		WHERE FILE_GROUP_NO = #{fileGroupNo}
+	</select>
+	
+	
+	
+	
+	
+</mapper>

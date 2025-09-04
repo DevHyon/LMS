@@ -1,0 +1,526 @@
+package kr.or.ddit.controller;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URLEncoder;
+import java.security.Principal;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import jakarta.servlet.http.HttpServletResponse;
+import kr.or.ddit.mapper.FileMapper;
+import kr.or.ddit.mapper.LecMapper;
+import kr.or.ddit.mapper.SubMapper;
+import kr.or.ddit.service.CourseRegistrationService;
+import kr.or.ddit.service.DeptService;
+import kr.or.ddit.service.LecService;
+import kr.or.ddit.service.SubService;
+import kr.or.ddit.service.UsersService;
+import kr.or.ddit.vo.AttendanceVo;
+import kr.or.ddit.vo.CourseVo;
+import kr.or.ddit.vo.DeptVo;
+import kr.or.ddit.vo.FileDetailVo;
+import kr.or.ddit.vo.LecContentVo;
+import kr.or.ddit.vo.LecNoticeVo;
+import kr.or.ddit.vo.LecVo;
+import kr.or.ddit.vo.PagingVo;
+import kr.or.ddit.vo.StuProgressVo;
+import kr.or.ddit.vo.UsersVo;
+import lombok.extern.slf4j.Slf4j;
+
+@RequestMapping("/student")
+@Slf4j
+@Controller
+public class StudentController {
+	
+	@Autowired
+	private LecService lecService;
+	
+	@Autowired
+	private UsersService usersService;
+	
+	@Autowired
+	private DeptService deptService;
+	
+	@Autowired
+	private FileMapper fileMapper;
+	
+	@Autowired
+	private CourseRegistrationService courseRegistrationService;
+	
+	@Autowired
+	private SubService subService;
+	
+	@Autowired
+	private LecMapper lecMapper;
+	
+	@Autowired
+	private SimpMessagingTemplate messagingTemplate;
+	
+	@Autowired
+	private SubMapper subMapper;
+	
+	@GetMapping("/main")
+	public String main(@RequestParam(defaultValue="TASKING") String enrStatus, 
+					@RequestParam(defaultValue="1") int page,
+					@RequestParam Map<String, Object> param, Model model, Principal principal) {
+		
+		// 사용자 정보 가져오기
+		String userIdStr = principal.getName();
+		Long userId = Long.parseLong(userIdStr);
+		
+		// 전체 데이터 수 조회
+		int totalCnt = courseRegistrationService.taskingLectureCnt(Map.of(
+			"userId", userId,
+			"enrStatus", enrStatus
+		));
+		log.info("main -> totalCnt : " + totalCnt);
+		
+		// PagingVo 공용 사용
+		PagingVo paging = new PagingVo(page, totalCnt);
+		log.info("main -> paging : " + paging);
+		
+		// 3. 검색/파라미터와 startRow/endRow 추가
+		int startRow = paging.getStartRow();
+		int endRow = paging.getEndRow();
+		log.info("main -> startRow : " + startRow);
+		log.info("main -> endRow : " + endRow);
+		
+		param.put("userId", userId);
+		param.put("enrStatus", enrStatus);
+		param.put("startRow", startRow);
+		param.put("endRow", endRow);
+		
+		// 수강현황 강의 가져오기 + 페이징 추가
+		List<CourseVo> courseList = courseRegistrationService.findByStatusPaged(param);
+		log.info("student -> main -> courseList : " + courseList);
+		
+		
+		model.addAttribute("courseList", courseList);
+		model.addAttribute("enrStatus", enrStatus);
+		model.addAttribute("paging", paging);
+		model.addAttribute("param", param);
+		
+		return "main/mainStudent";
+	}
+	
+	//강의 상세 화면
+	@GetMapping("/myLectureDetail")
+	public String myLectureDetail(@RequestParam String lecId, @RequestParam Long userId, Model model) {
+		
+		log.info("professor -> myLectureDetail -> lecId : " + lecId);
+		log.info("professor -> myLectureDetail -> userId : " + userId);
+		
+		// 과목 상세 정보 가져오기
+		CourseVo detail = courseRegistrationService.myLectureDetailProfessor(lecId);
+		log.info("myLectureDetail -> detail : " + detail);
+		
+		// lecId를 이용하여 공지사항의 시간표 가져오기
+		String schedule = lecService.schedule(lecId);
+		log.info("myLectureDetailNotice -> schedule : " + schedule);
+		
+		// lecId를 이용하여 교수 이름 가져오기
+		String professorName = lecService.professorName(lecId);
+		log.info("myLectureDetailNotice -> professorName : " + professorName);
+		
+		// lecId를 이용하여 공지사항의 과목 이름 가져오기
+		String subName = subService.subName(lecId);
+		log.info("myLectureDetailNotice -> subName : " + subName);
+		
+		// DB에서 이 강의의 담당자인지 여부 확인(담당자 일경우 등록버튼 활성화)
+		boolean isProfessor = lecService.isLectureProfessor(lecId, userId);
+		log.info("notice -> isProfessor : " + isProfessor);
+		
+		// 관리자인지 여부 확인(관리자 일경우 등록버튼 활성화)
+		boolean isAdmin = usersService.isAdmin(userId);
+		log.info("notice -> isAdmin : " + isAdmin);
+		
+		// canEdit = 담당 교수이거나 관리자면 true
+		boolean canEdit = isProfessor || isAdmin;
+		log.info("notice -> canEdit : " + canEdit);
+		
+		// 콘텐츠 전체 리스트 가져오기
+		List<LecContentVo> weekItems = lecService.getLectureContents(lecId);
+		
+		model.addAttribute("weekItems", weekItems);
+		
+		model.addAttribute("detail", detail);
+		model.addAttribute("professorName", professorName);
+		model.addAttribute("schedule", schedule);
+		model.addAttribute("subName", subName);
+		model.addAttribute("canEdit", canEdit);
+		
+		return "myLecture/myLectureDetail";
+	}
+	
+	// 주차별 동영상 상세 화면
+	@GetMapping("/myLectureDetail/videoDetail")
+	public String videoDetail(@RequestParam String lecId, @RequestParam Long contentId, Model model, Principal principal) {
+		
+		log.info("myLectureDetail -> videoDetail -> lecId : " + lecId);
+		log.info("myLectureDetail -> videoDetail -> contentId : " + contentId);
+		
+		Long userId = Long.parseLong(principal.getName());
+		
+		// 진도율 가져오기
+		StuProgressVo stuProgressVo = new StuProgressVo();
+		stuProgressVo.setUserId(userId);
+		
+		Integer proProgress = lecMapper.getproProgessed(contentId, userId);
+		if(proProgress == null) proProgress = 0;
+		
+		// 주차별 동영상 상세 정보 가져오기
+		LecContentVo video = lecService.getVideoDetail(lecId, contentId);
+		
+		// 동영상 저장 실제 경로 가져오기
+		Long fileGroupNo = video.getFileGroupNo();
+		FileDetailVo file = fileMapper.videoDetailFile(fileGroupNo);
+		
+		String fileSaveLocation = file.getFileSaveLocation();
+		
+		// JSP 에는 물리 경로 말고 , Controller URL을 넘김
+		String videoUrl = "/file/video" + fileSaveLocation;
+		
+		
+		
+		// DB에서 이 강의의 담당자인지 여부 확인(담당자 일경우 등록버튼 활성화)
+		boolean isProfessor = lecService.isLectureProfessor(lecId, userId);
+		log.info("notice -> isProfessor : " + isProfessor);
+		
+		// 관리자인지 여부 확인(관리자 일경우 등록버튼 활성화)
+		boolean isAdmin = usersService.isAdmin(userId);
+		log.info("notice -> isAdmin : " + isAdmin);
+		
+		// canEdit = 담당 교수이거나 관리자면 true
+		boolean canEdit = isProfessor || isAdmin;
+		log.info("notice -> canEdit : " + canEdit);
+		
+		
+		model.addAttribute("video", video);
+		model.addAttribute("videoUrl", videoUrl);
+		model.addAttribute("canEdit", canEdit);
+		model.addAttribute("proProgress", proProgress);
+		
+		// 권한 체크로 교수 목록으로 갈때 (canEdit)
+		model.addAttribute("userId", userId);
+		
+		return "myLecture/videoDetail";
+	}
+	
+	@PostMapping("/progress/save")
+	@ResponseBody
+	public ResponseEntity<Void> saveProgress(@RequestBody StuProgressVo stuProgressVo, Principal principal) {
+		
+		log.info("studentController -> saveProgress -> stuProgressVo : " + stuProgressVo);
+		
+        Long userId = Long.parseLong(principal.getName());
+        stuProgressVo.setUserId(userId);
+        
+        // 기존 DB 값 확인
+        StuProgressVo existing = lecMapper.getproProgess(stuProgressVo);
+        
+        // 이미 100%면 더 이상 갱신하지 않음
+        if(existing != null && existing.getProProgress() == 100) return ResponseEntity.ok().build();
+        
+        lecService.saveOrUpdate(stuProgressVo);
+        
+        return ResponseEntity.ok().build();
+    }
+	
+	@PostMapping("/attendance/check")
+	@ResponseBody
+	public Map<String, Object> checkAttendance(@RequestBody AttendanceVo attendanceVo, Principal principal) {
+		
+		log.info("checkAttendance -> attendanceVo : " + attendanceVo);
+		
+		Long userId = Long.parseLong(principal.getName());
+		attendanceVo.setUserId(userId);
+		
+		// 서비스에서 중복 체크 후 insert
+		boolean result = lecService.checkAttendance(attendanceVo);
+		log.info("checkAttendance -> result : " + result);
+		
+		// 학생에게 알림 보여줄 과목이름, 주차, content_type 가져오기
+		String lecId = attendanceVo.getLecId();
+		Long contentId = attendanceVo.getContentId();
+		
+		// 과목 가져오기
+		String subName = subMapper.getSubName(userId, lecId);
+		log.info("attendance -> check -> subName : " + subName);
+		
+		// 주차 번호 가져오기(weekNo)
+		int weekNo = lecMapper.getWeekNo(lecId, contentId);
+		log.info("attendance -> check -> weekNo : " + weekNo);
+		
+		
+		if(result) {
+			log.info("OXOXOXOXOXOXOXOXOXOXOXOXOXOXOXOXOXOXOXOXOX");
+			String msg = "(과목 : " + subName + ") " + weekNo + "주차 출석이 체크되었습니다 ✅";
+			log.info("attendance -> check -> msg : " + msg);
+	        messagingTemplate.convertAndSend("/topic/attendance/" + userId, msg);
+		}
+		
+		Map<String, Object> map = new HashMap<>();
+		map.put("success", result);
+		
+		return map;
+	}
+	
+	// 강의 별 공지사항
+	@GetMapping("/myLectureDetail/notice")
+	public String notice(@RequestParam String lecId, Principal principal, Model model,
+						@RequestParam(value="page", required=false, defaultValue="1") int page,
+						@RequestParam Map<String, Object> param, 
+						@RequestParam(required = false) String lecTitle) {
+		
+		log.info("myLectureDetailNotice -> lecId : " + lecId);
+		
+		// 강의 홈으로 돌아갈 때 enrUserId 필요
+		Long userId = Long.parseLong(principal.getName());
+		
+		// 1. 전체 데이터 수 조회
+		int totalCnt = lecService.lecNoticeCount();
+		
+		// 2. PagingVo 공용 사용
+		PagingVo paging = new PagingVo(page, totalCnt);
+		
+		// 3. 검색/파라미터와 startRow/endRow 추가
+		param.put("startRow", paging.getStartRow());
+		param.put("endRow", paging.getEndRow());
+		param.put("lecId", lecId);
+		param.put("lecTitle", lecTitle);
+		
+		// 강의별 공지사항 목록 가져오기
+		List<LecNoticeVo> noticeList = lecService.noticeList(param);
+		log.info("notice -> noticeList : " + noticeList);
+		
+		// DB에서 이 강의의 담당자인지 여부 확인(담당자 일경우 등록버튼 활성화)
+		boolean isProfessor = lecService.isLectureProfessor(lecId, userId);
+		log.info("notice -> isProfessor : " + isProfessor);
+		
+		// 관리자인지 여부 확인(관리자 일경우 등록버튼 활성화)
+		boolean isAdmin = usersService.isAdmin(userId);
+		
+		// canEdit = 관리자면 true
+		boolean canEdit = isProfessor || isAdmin;
+		
+		// lecId를 이용하여 공지사항의 과목 이름 가져오기
+		String subName = subService.subName(lecId);
+		log.info("myLectureDetailNotice -> subName : " + subName);
+		
+		// lecId를 이용하여 공지사항의 시간표 가져오기
+		String schedule = lecService.schedule(lecId);
+		log.info("myLectureDetailNotice -> schedule : " + schedule);
+		
+		
+		model.addAttribute("enrUserId", userId);
+		model.addAttribute("subName", subName);
+		model.addAttribute("schedule", schedule);
+		model.addAttribute("noticeList", noticeList);
+		model.addAttribute("paging", paging);
+		model.addAttribute("param", param);
+		
+		if(canEdit == true) model.addAttribute("canEdit", canEdit);
+		
+		
+		return "myLecture/notice";
+	}
+	
+	// 강의별 공지사항 상세화면
+	@GetMapping("/myLectureDetail/notice/noticeDetail")
+	public String noticeDetail(@RequestParam String lecId,
+								@RequestParam Long lecNoticeNo, Model model, Principal principal) {
+		
+		Long userId = Long.parseLong(principal.getName());
+		
+		// DB에서 이 강의의 담당자인지 여부 확인(담당자 일경우 등록버튼 활성화)
+		boolean isProfessor = lecService.isLectureProfessor(lecId, userId);
+		log.info("notice -> isProfessor : " + isProfessor);
+		
+		// 관리자인지 여부 확인(관리자 일경우 등록버튼 활성화)
+		boolean isAdmin = usersService.isAdmin(userId);
+		log.info("notice -> isAdmin : " + isAdmin);
+		
+		// canEdit = 담당 교수이거나 관리자면 true
+		boolean canEdit = isProfessor || isAdmin;
+		log.info("notice -> canEdit : " + canEdit);
+		
+		// 게시글 상세 정보 가져오기
+		LecNoticeVo notice = lecService.noticeDetail(lecId, lecNoticeNo);
+		log.info("noticeDetail -> notice : " + notice);
+		
+		Long fileGroupNo = notice.getFileGroupNo();
+		log.info("noticeDetail -> fileGroupNo : " + fileGroupNo);
+		
+		if(fileGroupNo != null) {
+			// 등록된 파일 가져오기
+			List<FileDetailVo> fileList = new ArrayList<>();
+			fileList = lecService.fileList(fileGroupNo);
+			log.info("noticeDetail -> fileList : " + fileList);
+			
+			// fileGroupNo 필요(다운로드를 위해 넘겨줘야함)
+			model.addAttribute("fileList", fileList);
+			model.addAttribute("fileGroupNo", fileGroupNo);
+		}
+		
+		model.addAttribute("notice", notice);
+		model.addAttribute("canEdit", canEdit);
+		
+		
+		return "myLecture/noticeDetail";
+	}
+	
+	// 수강신청 목록
+	@GetMapping("/courseRegistrationList.do")
+	public String courseRegistrationList(Model model, Principal principal) {		
+		
+		// 초기 전체 과목 리스트
+		List<LecVo> subjectList = lecService.lectureListAll();
+		log.info("courseRegistrationList -> subjectList : " + subjectList);
+		
+		// 로그인 정보에서 userId(사번) 가져오기
+		String userIdStr = principal.getName();
+		Long userId = Long.parseLong(userIdStr);
+		
+		// userId를 통해 사용자 정보 가져오기
+		UsersVo student = usersService.findByUserId(userId);
+		log.info("courseRegistrationList -> student : " + student);
+		
+//		// 학과 전체 리스트 가져오기
+		List<DeptVo> deptList = deptService.getSubjectTypes();
+		log.info("courseRegistrationList -> deptList : " + deptList);
+		
+		model.addAttribute("deptList", deptList);
+		model.addAttribute("subjectList", subjectList);
+		model.addAttribute("student", student);
+		return "courseRegistration/courseRegistrationList";
+	}
+	
+	// 수강신청 버튼 클릭 시
+	@PostMapping("/courseRegistrationFormInsert.do")
+	public String courseRegistrationFormInsert(@RequestParam("codes") String codesCsv, @RequestParam("lecIds") String lecIdCsv, Principal principal) {
+		
+		log.info("courseRegistrationFormInsert -> codesCsv " + codesCsv);	// DS,CN,OS
+		log.info("courseRegistrationFormInsert -> lecIdCsv " + lecIdCsv);	// 1,2,3
+		
+		// 로그인 사용자 식별
+		String userIdStr = principal.getName();
+		Long userId = Long.parseLong(userIdStr);
+		
+		// 현재 학기 문자열
+		String semester = courseRegistrationService.getCurrentSemester();
+		log.info("courseRegistrationFormInsert -> semester " + semester);
+		
+		List<String> subCodes = Arrays.stream(codesCsv.split(","))
+								.map(String::trim)
+								.filter(s -> !s.isEmpty())
+								.distinct()
+								.collect(Collectors.toList());
+		
+		List<String> lecIds = Arrays.stream(lecIdCsv.split(","))
+								.map(String::trim)
+								.filter(s -> !s.isEmpty())
+								.distinct()
+								.collect(Collectors.toList());
+		
+		int result = courseRegistrationService.courseRegistrationInsert(userId, semester, subCodes, lecIds);
+		log.info("courseRegistrationFormInsert -> result " + result);
+		
+		
+		return "redirect:/student/main";
+	}
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	// 상세페이지 첨부파일 다운로드
+	@GetMapping("/downloadFile.do")
+	public void downloadFile(@RequestParam("fileId") int fileId, @RequestParam("fileGroupNo") Long fileGroupNo, HttpServletResponse response) throws IOException {
+		
+		FileDetailVo vo = new FileDetailVo();
+		vo.setFileGroupNo(fileGroupNo);
+		vo.setFileId(fileId);
+		
+		// 1. fileId로 파일정보 조회 (예시)
+		FileDetailVo file = fileMapper.getFileDetail(vo);
+		if (file == null) {
+			response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+			return;
+		}
+
+		// 2. 실제 저장된 파일 경로
+		File downloadFile = new File("C:\\upload\\" + file.getFileSaveLocation());
+		if (!downloadFile.exists()) {
+			response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+			return;
+		}
+
+		// 3. 응답헤더 세팅 (다운로드)
+		response.setContentType(file.getFileMime());
+		response.setContentLengthLong(downloadFile.length());
+		// 파일명 인코딩 (한글 파일명 깨짐 방지)
+		String encodedFileName = URLEncoder.encode(file.getFileOriginalName(), "UTF-8").replaceAll("\\+", "%20");
+		response.setHeader("Content-Disposition", "attachment; filename=\"" + encodedFileName + "\"");
+
+		// 4. 파일 스트림 복사
+		try (InputStream in = new FileInputStream(downloadFile); OutputStream out = response.getOutputStream()) {
+			byte[] buffer = new byte[4096];
+			int bytesRead;
+			while ((bytesRead = in.read(buffer)) != -1) {
+				out.write(buffer, 0, bytesRead);
+			}
+			out.flush();
+		}
+	}
+
+}

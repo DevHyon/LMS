@@ -1,0 +1,534 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="kr.or.ddit.mapper.LecMapper">
+	
+	<!-- 강의 전체 데이터 수 조회 -->
+	<select id="boardCount" resultType="int">
+		SELECT
+			COUNT(LEC_ID)
+		FROM LECTURE
+	</select>
+
+	<!-- 전공 시간표 리스트 -->
+	<select id="majorList" resultType="scheduleVo">
+		SELECT
+			CODE_ID
+			, CODE_NAME
+		FROM COMMON_CODE
+		WHERE GROUP_CODE = 'LEC_SCHEDULE'
+		AND (
+		    CODE_ID LIKE '%13'
+		    OR CODE_ID LIKE '%24'
+		    OR CODE_ID LIKE '%57'
+		    OR CODE_ID LIKE '%68'
+		    )
+	</select>
+	
+	<!-- 교양 시간표 리스트 -->
+	<select id="cultureList" resultType="scheduleVo">
+		SELECT
+			CODE_ID
+			, CODE_NAME
+		FROM COMMON_CODE
+		WHERE GROUP_CODE = 'LEC_SCHEDULE'
+		AND (
+		    CODE_ID LIKE '%12'
+		    OR CODE_ID LIKE '%23'
+		    OR CODE_ID LIKE '%34'
+		    OR CODE_ID LIKE '%45'
+		    OR CODE_ID LIKE '%56'
+		    OR CODE_ID LIKE '%67'
+		    OR CODE_ID LIKE '%78'
+		    )
+	</select>
+	
+	<!-- 강의 등록 -->
+	<insert id="lectureInsert" parameterType="lecVo">
+		INSERT INTO LECTURE
+		(LEC_ID, SUB_CODE, LEC_PROFESSOR_NAME, LEC_SEMESTER, CLASSROOM_ID, LEC_CAPACITY, LEC_SCHEDULE,
+			LEC_START_DATE, LEC_END_DATE, LEC_STATUS, LEC_CREATED_AT, LEC_REGISTRANT, LEC_DAYS)
+		VALUES(
+			(SELECT NVL(MAX(LEC_ID), 0) + 1 FROM LECTURE), #{subCode}, #{lecProfessorName}, #{lecSemester}, #{classroomId}, #{lecCapacity}, #{lecSchedule},
+			#{lecStartDate}, #{lecEndDate}, #{lecStatus}, SYSDATE, #{lecRegistrant}, #{lecDays}
+		)
+	</insert>
+	
+	<!-- 강의 목록 -->
+	<select id="lectureList" parameterType="map" resultType="lecVo">
+		SELECT * FROM (
+	        SELECT
+	            V.*,
+	            ROWNUM RNUM
+	        FROM (
+	            SELECT
+				    L.LEC_ID AS LEC_ID
+				    , L.SUB_CODE
+				    , L.LEC_PROFESSOR_NAME
+				    , L.LEC_SEMESTER
+				    , L.CLASSROOM_ID
+				    , L.LEC_CAPACITY
+				    , CC.CODE_NAME AS LEC_SCHEDULE
+				    , L.LEC_START_DATE
+				    , L.LEC_END_DATE
+				    , L.LEC_STATUS
+				    , L.LEC_CREATED_AT
+				    , L.LEC_UPDATED_AT
+				    , L.LEC_REGISTRANT
+				    , L.LEC_DAYS
+				    , S.SUB_NAME
+				    , D.DEPT_NAME
+				FROM LECTURE L, SUBJECTS S, DEPARTMENT D, COMMON_CODE CC
+				WHERE L.SUB_CODE = S.SUB_CODE AND S.DEPT_CODE = D.DEPT_CODE AND l.LEC_SCHEDULE = CC.CODE_ID
+	            <where>
+	                <if test="searchWord != null and searchWord != ''">
+	                    AND VOL_NAME LIKE '%' || #{searchWord} || '%'
+	                </if>
+	            </where>
+	            ORDER BY LEC_ID DESC
+	        ) V
+	        WHERE ROWNUM &lt;= #{endRow}
+	    )
+	    WHERE RNUM &gt;= #{startRow}
+	</select>
+	
+	<!-- 강의 목록(전체) -->
+	<select id="lectureListAll" resultType="lecVo">
+		SELECT
+		    L.LEC_ID
+		    , L.SUB_CODE
+		    , L.LEC_PROFESSOR_NAME
+		    , L.LEC_SEMESTER
+		    , L.CLASSROOM_ID
+		    , L.LEC_CAPACITY
+		    , CC.CODE_NAME AS LEC_SCHEDULE
+		    , L.LEC_START_DATE
+		    , L.LEC_END_DATE
+		    , L.LEC_STATUS
+		    , L.LEC_CREATED_AT
+		    , L.LEC_UPDATED_AT
+		    , L.LEC_REGISTRANT
+		    , L.LEC_DAYS
+		    , D.DEPT_NAME
+		    , S.SUB_NAME
+		    , S.SUB_CREDIT
+            , S.SUB_TYPE
+            , S.DEPT_CODE
+		FROM LECTURE L, SUBJECTS S, DEPARTMENT D, COMMON_CODE CC
+		WHERE L.SUB_CODE = S.SUB_CODE AND S.DEPT_CODE = D.DEPT_CODE
+		AND l.LEC_SCHEDULE = CC.CODE_ID
+	</select>
+	
+	<!-- 강의계획서 등록 -->
+	<insert id="syllabusInsert" parameterType="syllabusVo">
+		INSERT INTO SYLLABUS
+			(SYL_ID, LEC_ID, FILE_GROUP_NO, SYL_CREATED_AT)
+		VALUES
+			(
+			(SELECT NVL(MAX(SYL_ID), 0) + 1 FROM SYLLABUS), (SELECT NVL(MAX(LEC_ID), 0) + 2 FROM LECTURE), #{fileGroupNo}, SYSDATE
+			)
+	</insert>
+	
+	<!-- 과목별 CRUD 시간표 가져오기 -->
+	<select id="schedule" parameterType="String" resultType="String">
+		SELECT 
+			CODE_NAME 
+		FROM COMMON_CODE 
+		WHERE CODE_ID IN (
+				SELECT 
+					LEC_SCHEDULE 
+				FROM LECTURE 
+				WHERE LEC_ID = #{LECID}
+				)
+	</select>
+	
+	<!-- 나의 강의 현황 상세화면 교수 이름 가져오기 -->
+	<select id="professorName" parameterType="String" resultType="String">
+		SELECT
+			LEC_PROFESSOR_NAME
+		FROM LECTURE 
+		WHERE LEC_ID = #{lecId}
+	</select>
+	
+	<!-- 권한 체크로 각 과목 CRUD 등록버튼 활성화 -->
+	<select id="isLectureProfessor" resultType="int">
+		SELECT CASE 
+		         WHEN COUNT(*) > 0 THEN 1 
+		         ELSE 0 
+		       END
+		FROM LECTURE L
+		JOIN USER_MNG U ON L.LEC_REGISTRANT = U.USER_ID
+		WHERE L.LEC_ID = #{lecId}
+		AND U.USER_ID = #{userId}
+		AND U.USER_ROLE = 'ROLE_PROFESSOR'
+	</select>
+	
+	<!-- 강의별 공지사항 등록 -->
+	<insert id="lecNoticeInsertForm" parameterType="lecNoticeVo">
+		<selectKey resultType="Long" order="BEFORE" keyProperty="lecNoticeNo">
+			SELECT NVL(MAX(LEC_NOTICE_NO), 0) + 1 FROM LEC_NOTICE
+		</selectKey>
+		
+		INSERT INTO LEC_NOTICE
+			(LEC_NOTICE_NO, LEC_ID, USER_ID, LEC_TITLE, 
+				LEC_CONTENT, LEC_CREATED_AT
+			<if test="fileGroupNo != null and fileGroupNo != 0">
+				, FILE_GROUP_NO
+			</if>
+         	)
+         	VALUES (#{lecNoticeNo}, #{lecId}, #{userId}, #{lecTitle},
+         			#{lecContent}, SYSDATE
+         	<if test="fileGroupNo != null and fileGroupNo != 0">
+         	, #{fileGroupNo}
+         	</if>
+         	)
+		
+	</insert>
+	
+	<!-- 강의별 공지사항 목록 -->
+	<select id="noticeList" parameterType="map" resultType="lecNoticeVo">
+		SELECT * FROM (
+	        SELECT
+	            V.*,
+	            ROWNUM RNUM
+	        FROM (
+	            SELECT
+                    l.LEC_NOTICE_NO
+                    , l.LEC_ID
+                    , l.USER_ID
+                    , l.FILE_GROUP_NO
+                    , l.LEC_TITLE
+                    , l.LEC_CONTENT
+                    , l.LEC_CREATED_AT
+                    , l.LEC_UPDATED_AT
+                    , u.USER_NAME
+                    , l.CNT
+                FROM LEC_NOTICE l, USER_MNG u
+                WHERE l.USER_ID = u.USER_ID
+                AND l.LEC_ID = #{lecId}
+                <if test="lecTitle != null and lecTitle != ''">
+                    AND l.LEC_TITLE LIKE '%' || #{lecTitle} || '%'
+                </if>
+	            ORDER BY l.LEC_NOTICE_NO DESC
+	        ) V
+	        WHERE ROWNUM &lt;= #{endRow}
+	    )
+	    WHERE RNUM &gt;= #{startRow}
+	</select>
+	
+	<!-- 강의별 공지사항 전체 데이터 수 조회 -->
+	<select id="lecNoticeCount" resultType="int">
+		SELECT
+		    COUNT(LEC_NOTICE_NO)
+		FROM LEC_NOTICE
+	</select>
+	
+	<!-- 게시글 상세 들어갈 때 조회수 업데이트 -->
+	<update id="noticeDetailCntUpdate">
+		UPDATE LEC_NOTICE
+			SET CNT = CNT + 1 
+			WHERE LEC_ID = #{lecId} AND LEC_NOTICE_NO = #{lecNoticeNo}
+	</update>
+	
+	<!-- 게시글 상세 정보 가져오기 -->
+	<select id="noticeDetail" resultType="lecNoticeVo">
+		SELECT 
+		    l.LEC_NOTICE_NO
+		    , l.LEC_ID
+		    , l.USER_ID
+		    , l.FILE_GROUP_NO
+		    , l.LEC_TITLE
+		    , l.LEC_CONTENT
+		    , l.LEC_CREATED_AT
+		    , l.LEC_UPDATED_AT
+		    , l.CNT
+		    , u.USER_NAME
+		FROM LEC_NOTICE l, USER_MNG u
+		WHERE l.USER_ID = u.USER_ID
+		AND LEC_ID = #{lecId}
+		AND LEC_NOTICE_NO = #{lecNoticeNo}
+	</select>
+	
+	<!-- 강의 별 공지사항 상세 페이지 파일첨부 리스트 가져오기 -->
+	<select id="fileList" parameterType="long" resultType="fileDetailVo">
+		SELECT
+		    FILE_ID
+		    , FILE_GROUP_NO
+		    , FILE_ORIGINAL_NAME
+		    , FILE_SAVE_NAME
+		    , FILE_SAVE_LOCATION
+		    , FILE_SIZE
+		    , FILE_EXT
+		    , FILE_MIME
+		    , FILE_SAVE_DATE
+		    , FILE_DOWNCOUNT
+		FROM FILE_DETAIL
+		WHERE FILE_GROUP_NO = #{fileGroupNo}
+	</select>
+	
+	<!-- 강의별 공지사항 첨부파일 삭제 -->
+	<delete id="deleteFileById" parameterType="fileDetailVo">
+		DELETE FROM FILE_DETAIL
+   		WHERE FILE_ID = #{fileId}
+   		AND FILE_GROUP_NO = #{fileGroupNo}
+	</delete>
+	
+	<!-- 강의별 공지사항 수정 폼에서 첨부파일 삭제했을 때 FILE_DETAIL 테이블에서 fileGroupNo 갯수 세기 -->
+	<delete id="fileGroupNoCount" parameterType="long">
+		SELECT
+   			COUNT(FILE_ID)
+   		FROM FILE_DETAIL
+   		WHERE FILE_GROUP_NO = #{fileGroupNo}
+	</delete>
+	
+	<!-- 강의별 공지사항 수정 폼에서 첨부파일 삭제했을 때 fileGroupNoCount가 0일 때 FILE_GROUP 테이블에서 fileGroupNo 삭제하기 -->
+	<delete id="deleteFileGroupNo" parameterType="long">
+		DELETE FROM FILE_GROUP
+   		WHERE FILE_GROUP_NO = #{fileGroupNo}
+	</delete>
+	
+	<!-- 강의별 공지사항 수정 처리 -->
+	<update id="lecNoticeFileUpdate" parameterType="lecNoticeVo">
+		UPDATE LEC_NOTICE
+		SET LEC_TITLE = #{lecTitle}, LEC_CONTENT = #{lecContent}, FILE_GROUP_NO = #{fileGroupNo}, LEC_UPDATED_AT = SYSDATE
+		WHERE LEC_ID = #{lecId} AND LEC_NOTICE_NO = #{lecNoticeNo}
+	</update>
+	
+	<!-- 주차별 동영상 파일 처리 및 주차별 동영상 등록 -->
+	<insert id="videoInsertForm" parameterType="lecContentVo">
+		<selectKey resultType="Long" order="BEFORE" keyProperty="contentId">
+			SELECT NVL(MAX(CONTENT_ID), 0) + 1 FROM LECTURE_CONTENT
+		</selectKey>
+		
+		INSERT INTO LECTURE_CONTENT
+					(CONTENT_ID, LEC_ID, WEEK_NO, CONTENT_TYPE, CON_TITLE, 
+					CON_DESCRIPTION, CON_DURATION, CON_DUE_START_DATE, 
+					CON_DUE_END_DATE, CON_CREATED_AT
+					<if test="fileGroupNo != null and fileGroupNo != 0">
+						, FILE_GROUP_NO
+					</if>
+					)
+			VALUES(#{contentId}, #{lecId}, #{weekNo}, #{contentType}, #{conTitle},
+					#{conDescription}, #{conDuration}, #{conDueStartDate}, 
+					#{conDueEndDate}, SYSDATE
+					<if test="fileGroupNo != null and fileGroupNo != 0">
+						, #{fileGroupNo}
+					</if>
+					)
+	</insert>
+	
+	<!-- 콘텐츠 전체 리스트 가져오기 -->
+	<select id="getLectureContents" parameterType="String" resultType="lecContentVo">
+		SELECT
+			CONTENT_ID
+			, LEC_ID
+			, WEEK_NO
+			, CONTENT_TYPE
+			, CON_TITLE
+			, CON_DESCRIPTION
+			, FILE_GROUP_NO
+			, CON_DURATION
+			, CON_DUE_START_DATE
+			, CON_DUE_END_DATE
+			, CON_CREATED_AT
+			, CON_UPDATED_AT
+		FROM LECTURE_CONTENT
+		WHERE LEC_ID = #{lecId}
+	</select>
+	
+	<!-- 주차별 동영상 상세 정보 가져오기 -->
+	<select id="getVideoDetail" resultType="lecContentVo">
+		SELECT
+			c.CONTENT_ID
+			, c.LEC_ID
+			, c.WEEK_NO
+			, c.CONTENT_TYPE
+			, c.CON_TITLE
+			, c.CON_DESCRIPTION
+			, c.FILE_GROUP_NO
+			, c.CON_DURATION
+			, c.CON_DUE_START_DATE
+			, c.CON_DUE_END_DATE
+			, c.CON_CREATED_AT
+			, c.CON_UPDATED_AT
+			, l.LEC_PROFESSOR_NAME
+		FROM LECTURE_CONTENT c, LECTURE l
+		WHERE c.LEC_ID = l.LEC_ID
+		AND c.LEC_ID = #{lecId}
+		AND c.CONTENT_ID = #{contentId}
+	</select>
+	
+	<!-- 주차별 동영상 상세화면에 보여줄 진도율 가져오기 result값이 int -->
+	<select id="getproProgessed" resultType="int">
+		SELECT
+			PRO_PROGRESS
+		FROM STUDENT_PROGRESS
+		WHERE CONTENT_ID = #{contentId}
+		AND USER_ID = #{userId}
+	</select>
+	
+	<!-- 주차별 동영상 상세화면에 보여줄 진도율 가져오기 result값이 Vo -->
+	<select id="getproProgess" resultType="stuProgressVo">
+		SELECT
+			CONTENT_ID
+			, USER_ID
+			, PRO_WATCH_TIME
+			, PRO_COMPLETE_YN
+			, PRO_SUBMIT_YN
+			, PRO_CREATED_AT
+			, PRO_UPDATED_AT
+			, PRO_PROGRESS
+		FROM STUDENT_PROGRESS
+		WHERE CONTENT_ID = #{contentId}
+		AND USER_ID = #{userId}
+	</select>
+	
+	<!-- 진도율 insert 및 update -->
+	<insert id="saveProgress" parameterType="stuProgressVo">
+	  MERGE INTO STUDENT_PROGRESS P
+	  USING DUAL
+	  ON (P.USER_ID = #{userId} AND P.CONTENT_ID = #{contentId})
+	  WHEN MATCHED THEN
+	    UPDATE SET PRO_PROGRESS = #{proProgress}, PRO_UPDATED_AT = SYSDATE
+	  WHEN NOT MATCHED THEN
+	    INSERT (USER_ID, CONTENT_ID, PRO_PROGRESS, PRO_CREATED_AT)
+	    VALUES (#{userId}, #{contentId}, #{proProgress}, SYSDATE)
+	</insert>
+	
+	<!-- STUDENT_PROGRESS 테이블에 정보가 있는지 체크 -->
+	<select id="findProgress" parameterType="stuProgressVo" resultType="stuProgressVo">
+		SELECT
+			CONTENT_ID
+			, USER_ID
+			, PRO_PROGRESS
+		FROM STUDENT_PROGRESS
+		WHERE CONTENT_ID = #{contentId}
+		AND USER_ID = #{userId}
+	</select>
+	
+	<!-- 주차별 강의 진도율 저장 -->
+	<insert id="insertProgress" parameterType="stuProgressVo">
+	    INSERT INTO STUDENT_PROGRESS 
+	    	(CONTENT_ID, USER_ID, PRO_PROGRESS, PRO_CREATED_AT)
+	    VALUES (#{contentId}, #{userId}, #{proProgress}, SYSDATE)
+	</insert>
+	
+	<!-- 주차별 강의 진도율 업데이트 -->
+	<update id="updateProgress" parameterType="stuProgressVo">
+	    UPDATE STUDENT_PROGRESS
+	    SET PRO_PROGRESS = #{proProgress}, PRO_UPDATED_AT = SYSDATE
+	    WHERE CONTENT_ID = #{contentId}
+	    AND USER_ID = #{userId}
+	</update>
+	
+	<!-- 주차별 강의 완료여부 Y로 업데이트 -->
+	<update id="updateCompleteYn" parameterType="stuProgressVo">
+		UPDATE STUDENT_PROGRESS
+		SET PRO_COMPLETE_YN = 'Y'
+		WHERE CONTENT_ID = #{contentId}
+		AND USER_ID = #{userId}
+	</update>
+	
+	<!-- 주차별 강의 출석체크 중복 체크 -->
+	<select id="existsAttendance" resultType="int" parameterType="AttendanceVo">
+	    SELECT
+	    	COUNT(*)
+	    FROM ATTENDANCE
+	    WHERE USER_ID = #{userId}
+	      AND LEC_ID = #{lecId}
+	      AND CONTENT_ID = #{contentId}
+	</select>
+	
+	<!-- 주차별 강의 출첵 중복 체크 후 없으면 ATTENDANCE 테이블에 INSERT -->
+	<insert id="insertAttendance" parameterType="AttendanceVo">
+	    INSERT INTO ATTENDANCE (USER_ID, LEC_ID, CONTENT_ID, ATT_DATE)
+	    VALUES (#{userId}, #{lecId}, #{contentId}, SYSDATE)
+	</insert>
+	
+	<!-- 주차 번호 가져오기(WebSocket 알림보낼 때 필요) -->
+	<select id="getWeekNo" resultType="int">
+		SELECT
+			WEEK_NO
+		FROM LECTURE_CONTENT
+		WHERE LEC_ID = #{lecId}
+		AND CONTENT_ID = #{contentId}
+	</select>
+	
+	<!-- 강의 리스트 (교수 본인이 담당한 강의) - lecId List로 가져오기 -->
+	<select id="getLectureListByProfessor" parameterType="long" resultType="String">
+		SELECT
+			LEC_ID
+		FROM LECTURE
+		WHERE LEC_REGISTRANT = #{userId}
+	</select>
+	
+	<!-- 교수가 등록한 강의 중 학생이 수강중인 강의만 가져오기 - sub_code -->
+	<select id="findTaskingSubCodes" resultType="String">
+		SELECT DISTINCT SUB_CODE
+		FROM ENROLLMENT
+		WHERE ENR_STATUS = 'TASKING'
+		AND LEC_ID IN
+		<foreach collection="lecIdList" item="lecId" open="(" separator="," close=")">
+			#{lecId}
+		</foreach>
+	</select>
+	
+	<!-- 가져온 sub_code를 한글로 가져오기 -->
+	<select id="findTaskingSubCodesList" resultType="studentMangeVo">
+		SELECT
+			s.SUB_NAME
+			, s.SUB_CODE
+			, l.LEC_ID
+		FROM SUBJECTS s, LECTURE l
+		WHERE s.SUB_CODE = l.SUB_CODE
+		AND s.SUB_CODE IN
+		<foreach collection="findTaskingSubCodes" item="subCode" open="(" separator="," close=")">
+			#{subCode}
+		</foreach>
+	</select>
+	
+	<!-- lecId를 이용하여 conent_id 리스트로 가져오기 -->
+	<select id="contentIdList" parameterType="String" resultType="long">
+		SELECT
+			CONTENT_ID
+		FROM LECTURE_CONTENT
+		WHERE CONTENT_TYPE = 'video'
+		AND LEC_ID = #{lecId}
+	</select>
+	
+	<!-- userId 별, content_id 별로 묶어서 진도율 가져오기 -->
+	<select id="studentProgressList" resultType="studentProgressVo">
+		SELECT
+			p.CONTENT_ID
+			, p.USER_ID
+			, u.USER_NAME
+			, c.WEEK_NO
+			, MAX(p.PRO_PROGRESS) AS PRO_PROGRESS
+		FROM STUDENT_PROGRESS p, USER_MNG u, LECTURE_CONTENT c
+		WHERE p.USER_ID = u.USER_ID
+		AND p.CONTENT_ID = c.CONTENT_ID
+		AND p.CONTENT_ID IN
+		<foreach collection="contentIdList" item="contentId" open="(" separator="," close=")">
+			#{contentId}
+		</foreach>
+		GROUP BY p.CONTENT_ID, p.USER_ID, u.USER_NAME, c.WEEK_NO
+	</select>
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+</mapper>

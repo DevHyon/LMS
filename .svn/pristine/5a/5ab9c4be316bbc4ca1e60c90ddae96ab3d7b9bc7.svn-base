@@ -1,0 +1,22 @@
+package kr.or.ddit.vo;
+
+import java.util.Date;
+
+import lombok.Data;
+
+@Data
+public class StudentProgressVo {
+	
+	private int proProgress;
+	private int contentId;
+	private int userId;
+	private int proWatchTime;
+	private String proCompleteYn;
+	private String proSubmitYn;
+	private Date proCreatedAt;
+	private Date proUpdatedAt;
+	
+	private String userName;
+	private int weekNo;
+
+}

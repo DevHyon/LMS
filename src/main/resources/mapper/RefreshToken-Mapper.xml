@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="kr.or.ddit.mapper.RefreshTokenMapper">
+
+	<!-- userId로 리프레쉬 토큰 및 userId 찾기 -->
+	<select id="findbyUserId" parameterType="long" resultType="kr.or.ddit.vo.RefreshTokenVO">
+		SELECT
+			ID
+			, USER_ID
+			, REFRESH_TOKEN
+		FROM REFRESH_TOKEN
+		WHERE USER_ID = #{userId}
+	</select>
+
+	<!-- 리프레쉬 토큰을 통해 userId 찾기 -->
+	<select id="findByRefreshToken" parameterType="String" resultType="kr.or.ddit.vo.RefreshTokenVO">
+		SELECT 
+			ID
+			, USER_ID
+			, REFRESH_TOKEN
+		FROM REFRESH_TOKEN
+		WHERE REFRESH_TOKEN = #{refreshToken}
+	</select>
+	
+	<!-- 리프레쉬 토큰 저장 -->
+	<insert id="save" parameterType="kr.or.ddit.vo.RefreshTokenVO">
+		<selectKey resultType="long" order="BEFORE" keyProperty="id">
+			SELECT NVL(MAX(ID),0)+1 FROM REFRESH_TOKEN
+		</selectKey>
+	
+		INSERT INTO REFRESH_TOKEN(ID,USER_ID,REFRESH_TOKEN)
+		VALUES(#{id},#{userId},#{refreshToken})
+	</insert>
+
+</mapper>

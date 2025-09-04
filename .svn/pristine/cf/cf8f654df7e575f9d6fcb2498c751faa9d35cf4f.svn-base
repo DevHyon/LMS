@@ -1,0 +1,21 @@
+package kr.or.ddit.service.impl;
+
+import org.springframework.stereotype.Service;
+
+import kr.or.ddit.mapper.UsersMapper;
+import kr.or.ddit.service.UsersService;
+import kr.or.ddit.vo.UsersVo;
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor
+@Service
+public class UsersServiceImpl implements UsersService {
+	
+	private final UsersMapper usersMapper;
+
+	@Override
+	public UsersVo findByUserId(Long userId) {
+		return usersMapper.findByUsername(userId);
+	}
+
+}
